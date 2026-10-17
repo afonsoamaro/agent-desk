@@ -1,0 +1,29 @@
+{
+  "cli.description": "Approve coding-agent prompts and watch usage from a desk device.",
+  "cli.version": "agent-desk {version}",
+  "cli.not_implemented": "'{command}' is not implemented yet.",
+  "cli.cmd.run.help": "run the daemon in the foreground",
+  "cli.cmd.hook.help": "handle one agent hook event (reads JSON on stdin)",
+  "cli.cmd.devices.help": "list connected input and display devices",
+  "cli.cmd.setup.help": "choose the devices to use, interactively",
+  "cli.cmd.open.help": "open the virtual display in the browser",
+  "cli.cmd.remap.help": "remap the pad keys so they never reach other apps",
+  "cli.cmd.install-hooks.help": "add agent-desk to the agent's hook configuration",
+  "cli.cmd.uninstall-hooks.help": "remove agent-desk from the agent's hook configuration",
+  "cli.cmd.service.help": "install or remove the run-at-login service",
+  "cli.cmd.preview.help": "render a view's mock frames to PNG files",
+  "cli.arg.event": "hook event name",
+  "cli.arg.factory": "restore the factory key mapping",
+  "cli.arg.action": "what to do with the service",
+  "cli.arg.view": "name of the view to render",
+  "cli.arg.out": "directory to write the PNG files to",
+  "devices.count": {
+    "one": "{count} device found",
+    "other": "{count} devices found"
+  },
+  "preview.unknown_view": "Unknown view '{view}'.",
+  "preview.written": {
+    "one": "Wrote {count} frame to {out}.",
+    "other": "Wrote {count} frames to {out}."
+  }
+}

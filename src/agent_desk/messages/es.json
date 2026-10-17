@@ -1,0 +1,29 @@
+{
+  "cli.description": "Aprueba solicitudes de agentes de código y sigue el uso desde un dispositivo de escritorio.",
+  "cli.version": "agent-desk {version}",
+  "cli.not_implemented": "'{command}' aún no está implementado.",
+  "cli.cmd.run.help": "ejecuta el daemon en primer plano",
+  "cli.cmd.hook.help": "procesa un evento de hook del agente (lee JSON por la entrada estándar)",
+  "cli.cmd.devices.help": "lista los dispositivos de entrada y de pantalla conectados",
+  "cli.cmd.setup.help": "elige los dispositivos que se usarán, de forma interactiva",
+  "cli.cmd.open.help": "abre la pantalla virtual en el navegador",
+  "cli.cmd.remap.help": "reasigna las teclas del pad para que no lleguen a otras apps",
+  "cli.cmd.install-hooks.help": "añade agent-desk a la configuración de hooks del agente",
+  "cli.cmd.uninstall-hooks.help": "quita agent-desk de la configuración de hooks del agente",
+  "cli.cmd.service.help": "instala o elimina el servicio que se ejecuta al iniciar sesión",
+  "cli.cmd.preview.help": "renderiza los cuadros de muestra de una vista en archivos PNG",
+  "cli.arg.event": "nombre del evento de hook",
+  "cli.arg.factory": "restaura la asignación de teclas de fábrica",
+  "cli.arg.action": "qué hacer con el servicio",
+  "cli.arg.view": "nombre de la vista a renderizar",
+  "cli.arg.out": "directorio donde guardar los archivos PNG",
+  "devices.count": {
+    "one": "{count} dispositivo encontrado",
+    "other": "{count} dispositivos encontrados"
+  },
+  "preview.unknown_view": "Vista desconocida '{view}'.",
+  "preview.written": {
+    "one": "{count} cuadro guardado en {out}.",
+    "other": "{count} cuadros guardados en {out}."
+  }
+}
