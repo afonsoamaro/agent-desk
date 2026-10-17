@@ -1,0 +1,1 @@
+{"issue":"FN-00b","verdict":"approved","score":96,"attribution":"approximate","dimensions":{"scope":25,"tests":19,"security":15,"reuse":14,"architecture":9,"guidelines":9,"discipline":5},"vetoes":[],"checks":{"lint":"pass","typecheck":"pass","test":"pass","build":"pass"},"notes":"Work happened on main before the feature branch existed, so cost and time were not attributed."}
