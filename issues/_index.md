@@ -1,0 +1,46 @@
+# Issues Index
+
+Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) → prototypes → the rest by dependency. FN-98 can run any time after FN-00b. Issues marked **security** carry explicit protections; issues with a checkpoint stop for review after the step named in them.
+
+## Setup
+
+| Issue | Name | Status | Dependencies |
+|-------|------|--------|--------------|
+| FN-00 | Quality baseline: the four checks | done | — |
+| FN-00b | Git repository and GitHub | planned | FN-00 |
+| FN-01 | Scaffold: layout, CLI, theme, i18n, telemetry, plugin groups | todo | FN-00b |
+| FN-98 | CI running the same four checks | todo | FN-00, FN-00b |
+
+## Prototype Issues (visual skeleton first)
+
+| Issue | Name | Status | Dependencies |
+|-------|------|--------|--------------|
+| PP-01 | Prototype: approval view frames | todo | FN-01 |
+| PP-02 | Prototype: usage view frames | todo | FN-01, PP-01 |
+| PP-03 | Prototype: system frames | todo | PP-01 |
+| PP-04 | Prototype: virtual display page | todo | PP-01 |
+
+## Functional Issues
+
+| Issue | Name | Status | Dependencies |
+|-------|------|--------|--------------|
+| FN-02 | macOS input driver: CH57x pad in shared mode | todo | FN-01 |
+| FN-03 | Neutral event schema and Claude Code adapter (checkpoint) | todo | FN-01 |
+| FN-04 | Daemon, socket and hook round trip (security, checkpoint) | todo | FN-03 |
+| FN-05 | Approval queue and decision log | todo | FN-04 |
+| FN-06 | View host and live approval view | todo | FN-05, PP-01, PP-03 |
+| FN-07 | Virtual display server (security, checkpoint) | todo | FN-06, PP-04 |
+| FN-08 | Device identity, `devices` and config file | todo | FN-02 |
+| FN-09 | `remap`: pad keys that never reach other apps | todo | FN-02 |
+| FN-10 | `setup`: interactive device selection | todo | FN-08, FN-09, PP-03 |
+| FN-11 | `install-hooks` / `uninstall-hooks` (security) | todo | FN-04 |
+| FN-12 | "Always allow" with two-step confirmation (security) | todo | FN-06 |
+| FN-13 | Usage view from local transcripts | todo | FN-06, PP-02 |
+| FN-14 | Turing 3.5" display driver (experimental on macOS) | todo | FN-06, FN-08 |
+| FN-15 | `service`: run at login on macOS | todo | FN-04, FN-02 |
+| FN-16 | Decision sources plugin API (security, checkpoint) | todo | FN-05 |
+| FN-99 | Finishing and opening the repository (security) | todo | all |
+
+## First usable milestone
+
+FN-00 → FN-00b → FN-01 → FN-03 → FN-04 → FN-05 → PP-01 → PP-03 → FN-06 → PP-04 → FN-07 → FN-11: approving a real Claude Code prompt from the browser. The pad joins with FN-02 → FN-08 → FN-09.

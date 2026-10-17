@@ -1,0 +1,1 @@
+{"issue":"FN-00","verdict":"approved","score":91,"attribution":"approximate","dimensions":{"scope":23,"tests":15,"security":15,"reuse":15,"architecture":10,"guidelines":9,"discipline":4},"vetoes":[],"checks":{"lint":"pass","typecheck":"pass","test":"pass","build":"pass"},"notes":"No git repo yet, so cost and time were not collected."}

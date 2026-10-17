@@ -1,0 +1,13 @@
+.venv/
+dist/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+config.local.toml
+decisions*.jsonl
