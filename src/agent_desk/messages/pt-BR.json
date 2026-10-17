@@ -1,0 +1,29 @@
+{
+  "cli.description": "Aprove pedidos de agentes de código e acompanhe o uso por um dispositivo de mesa.",
+  "cli.version": "agent-desk {version}",
+  "cli.not_implemented": "'{command}' ainda não foi implementado.",
+  "cli.cmd.run.help": "executa o daemon em primeiro plano",
+  "cli.cmd.hook.help": "trata um evento de hook do agente (lê JSON na entrada padrão)",
+  "cli.cmd.devices.help": "lista os dispositivos de entrada e de tela conectados",
+  "cli.cmd.setup.help": "escolhe os dispositivos a usar, de forma interativa",
+  "cli.cmd.open.help": "abre a tela virtual no navegador",
+  "cli.cmd.remap.help": "remapeia as teclas do pad para que não cheguem a outros apps",
+  "cli.cmd.install-hooks.help": "adiciona o agent-desk à configuração de hooks do agente",
+  "cli.cmd.uninstall-hooks.help": "remove o agent-desk da configuração de hooks do agente",
+  "cli.cmd.service.help": "instala ou remove o serviço que roda no login",
+  "cli.cmd.preview.help": "renderiza os quadros de exemplo de uma view em arquivos PNG",
+  "cli.arg.event": "nome do evento de hook",
+  "cli.arg.factory": "restaura o mapeamento de teclas de fábrica",
+  "cli.arg.action": "o que fazer com o serviço",
+  "cli.arg.view": "nome da view a renderizar",
+  "cli.arg.out": "diretório onde gravar os arquivos PNG",
+  "devices.count": {
+    "one": "{count} dispositivo encontrado",
+    "other": "{count} dispositivos encontrados"
+  },
+  "preview.unknown_view": "View desconhecida '{view}'.",
+  "preview.written": {
+    "one": "{count} quadro gravado em {out}.",
+    "other": "{count} quadros gravados em {out}."
+  }
+}
