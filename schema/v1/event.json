@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/afonsoamaro/agent-desk/schema/v1/event.json",
+  "title": "agent-desk event (v1)",
+  "description": "Agent-neutral event. One of seven kinds, discriminated by `kind`.",
+  "oneOf": [
+    {
+      "title": "permission_requested",
+      "description": "A tool call is waiting for a permission decision.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "permission_requested"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent that produced the event, e.g. claude-code."
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent session identifier."
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Working directory of the session."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp assigned when the event was received."
+        },
+        "request_key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable key for one permission request: <session_id>:<tool_name>:<first 16 hex of sha256 of canonical tool_input>."
+        },
+        "tool_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool_input": {
+          "type": "object",
+          "description": "Arguments of the tool call, as the agent sent them."
+        },
+        "suggestions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object"
+          },
+          "description": "Permission updates the agent suggests for this request, or null."
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "session_id",
+        "cwd",
+        "ts",
+        "request_key",
+        "tool_name",
+        "tool_input",
+        "suggestions"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "title": "permission_resolved",
+      "description": "A permission request was answered or the tool call went on.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "permission_resolved"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent that produced the event, e.g. claude-code."
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent session identifier."
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Working directory of the session."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp assigned when the event was received."
+        },
+        "request_key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable key for one permission request: <session_id>:<tool_name>:<first 16 hex of sha256 of canonical tool_input>."
+        },
+        "tool_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "by": {
+          "enum": [
+            "console",
+            "terminal",
+            "source"
+          ],
+          "description": "Who answered. `terminal` means not answered by agent-desk."
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "session_id",
+        "cwd",
+        "ts",
+        "request_key",
+        "by"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "title": "session_started",
+      "description": "A session started.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "session_started"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent that produced the event, e.g. claude-code."
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent session identifier."
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Working directory of the session."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp assigned when the event was received."
+        },
+        "source": {
+          "type": "string",
+          "description": "How the session started (startup, resume, clear, compact, fork)."
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "session_id",
+        "cwd",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "title": "session_ended",
+      "description": "A session ended.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "session_ended"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent that produced the event, e.g. claude-code."
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent session identifier."
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Working directory of the session."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp assigned when the event was received."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why the session ended."
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "session_id",
+        "cwd",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "title": "session_idle",
+      "description": "The session has been idle for a while.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "session_idle"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent that produced the event, e.g. claude-code."
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent session identifier."
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Working directory of the session."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp assigned when the event was received."
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "session_id",
+        "cwd",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "title": "needs_input",
+      "description": "The session waits for the user.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "needs_input"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent that produced the event, e.g. claude-code."
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent session identifier."
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Working directory of the session."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp assigned when the event was received."
+        },
+        "message": {
+          "type": "string",
+          "description": "Notification text from the agent."
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "session_id",
+        "cwd",
+        "ts"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "title": "stopped",
+      "description": "The agent finished its turn.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "stopped"
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent that produced the event, e.g. claude-code."
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Agent session identifier."
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Working directory of the session."
+        },
+        "ts": {
+          "type": "string",
+          "format": "date-time",
+          "description": "RFC 3339 UTC timestamp assigned when the event was received."
+        }
+      },
+      "required": [
+        "kind",
+        "agent",
+        "session_id",
+        "cwd",
+        "ts"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

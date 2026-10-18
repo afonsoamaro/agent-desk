@@ -48,3 +48,19 @@ OpenTelemetry spans go to stderr by default (never stdout, which the hook comman
 ## Font
 
 Rendering uses JetBrains Mono, bundled under the SIL Open Font License (`src/agent_desk/assets/fonts/OFL.txt`), so output does not depend on system fonts.
+
+## Event schema
+
+Agents talk to agent-desk through a neutral contract: `schema/v1/event.json` (seven event kinds, discriminated by `kind`) and `schema/v1/decision.json`. The version is the directory, so a breaking change becomes `schema/v2/` and `v1` keeps working. The files are plain JSON Schema (draft 2020-12), so tools in other languages can generate types from them; `core/events.py` is the Python mirror and a test keeps the two in agreement.
+
+The Claude Code adapter (`agents/claude_code.py`) maps hook payloads like this:
+
+| Claude Code | Neutral event |
+|---|---|
+| `PermissionRequest` | `permission_requested` |
+| `PostToolUse`, `PermissionDenied` | `permission_resolved` (`by: terminal`, meaning "not answered by agent-desk") |
+| `Notification` `idle_prompt` | `session_idle` |
+| `Notification` `agent_needs_input`, `permission_prompt` | `needs_input` |
+| `Stop`, `SessionStart`, `SessionEnd` | `stopped`, `session_started`, `session_ended` |
+
+Anything else, and any malformed payload, becomes an `Ignored` result with a fixed reason; the adapter never raises and never echoes payload content. A permission request has no `tool_use_id`, so requests are keyed by session, tool name and a hash of the tool input.

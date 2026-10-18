@@ -1,0 +1,26 @@
+{
+  "agent": "claude-code",
+  "session_id": "abc123",
+  "cwd": "/Users/dev/billing-api",
+  "ts": "2026-01-02T03:04:05Z",
+  "kind": "permission_requested",
+  "request_key": "abc123:Bash:423e2a6a587883c3",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "rm -rf node_modules",
+    "description": "Remove node_modules directory"
+  },
+  "suggestions": [
+    {
+      "type": "addRules",
+      "rules": [
+        {
+          "toolName": "Bash",
+          "ruleContent": "rm -rf node_modules"
+        }
+      ],
+      "behavior": "allow",
+      "destination": "localSettings"
+    }
+  ]
+}

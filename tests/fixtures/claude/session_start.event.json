@@ -1,0 +1,8 @@
+{
+  "agent": "claude-code",
+  "session_id": "abc123",
+  "cwd": "/Users/dev/billing-api",
+  "ts": "2026-01-02T03:04:05Z",
+  "kind": "session_started",
+  "source": "startup"
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/afonsoamaro/agent-desk/schema/v1/decision.json",
+  "title": "agent-desk decision (v1)",
+  "description": "Answer to a `permission_requested` event.",
+  "type": "object",
+  "properties": {
+    "request_key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable key for one permission request: <session_id>:<tool_name>:<first 16 hex of sha256 of canonical tool_input>."
+    },
+    "behavior": {
+      "enum": [
+        "allow",
+        "deny",
+        "pass"
+      ],
+      "description": "`pass` leaves the decision to the agent's own prompt."
+    },
+    "by": {
+      "enum": [
+        "console",
+        "source"
+      ],
+      "description": "Who decided."
+    },
+    "message": {
+      "type": "string",
+      "description": "Reason shown to the agent on deny."
+    },
+    "updated_permissions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Confirmed permission updates to apply on allow (always allow)."
+    }
+  },
+  "required": [
+    "request_key",
+    "behavior",
+    "by"
+  ],
+  "additionalProperties": false
+}

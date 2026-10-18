@@ -1,0 +1,7 @@
+{
+  "session_id": "abc123",
+  "transcript_path": "/Users/dev/.claude/projects/billing-api/00893aaf.jsonl",
+  "cwd": "/Users/dev/billing-api",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}
