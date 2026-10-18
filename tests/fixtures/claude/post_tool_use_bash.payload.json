@@ -1,0 +1,19 @@
+{
+  "session_id": "abc123",
+  "transcript_path": "/Users/dev/.claude/projects/billing-api/00893aaf.jsonl",
+  "cwd": "/Users/dev/billing-api",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "rm -rf node_modules",
+    "description": "Remove node_modules directory"
+  },
+  "tool_response": {
+    "stdout": "",
+    "stderr": "",
+    "interrupted": false
+  },
+  "tool_use_id": "toolu_01ABC123",
+  "duration_ms": 12
+}

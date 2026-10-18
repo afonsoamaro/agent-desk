@@ -1,0 +1,11 @@
+{
+  "session_id": "abc123",
+  "transcript_path": "/Users/dev/.claude/projects/billing-api/00893aaf.jsonl",
+  "cwd": "/Users/dev/billing-api",
+  "permission_mode": "default",
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Done. The migration ran cleanly.",
+  "background_tasks": [],
+  "session_crons": []
+}

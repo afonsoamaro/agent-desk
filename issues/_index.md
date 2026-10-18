@@ -25,7 +25,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | Issue | Name | Status | Dependencies |
 |-------|------|--------|--------------|
 | FN-02 | macOS input driver: CH57x pad in shared mode | todo | FN-01 |
-| FN-03 | Neutral event schema and Claude Code adapter (checkpoint) | todo | FN-01 |
+| FN-03 | Neutral event schema and Claude Code adapter (checkpoint) | done | FN-01 |
 | FN-04 | Daemon, socket and hook round trip (security, checkpoint) | todo | FN-03 |
 | FN-05 | Approval queue and decision log | todo | FN-04 |
 | FN-06 | View host and live approval view | todo | FN-05, PP-01, PP-03 |
