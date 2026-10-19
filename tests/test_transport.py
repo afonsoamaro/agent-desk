@@ -1,3 +1,4 @@
+import contextlib
 import os
 import socket
 import stat
@@ -195,7 +196,13 @@ def test_client_rejects_a_peer_with_a_different_uid(monkeypatch: pytest.MonkeyPa
     with short_dir() as base:
         path, server = _prepared_server(base)
         server.setblocking(True)
-        thread = threading.Thread(target=lambda: server.accept(), daemon=True)
+
+        def accept_and_ignore() -> None:
+            # the client may hang up on its own after rejecting the peer
+            with contextlib.suppress(OSError):
+                server.accept()
+
+        thread = threading.Thread(target=accept_and_ignore, daemon=True)
         thread.start()
         monkeypatch.setattr(transport, "peer_uid", lambda _sock: UID + 1)
         try:
