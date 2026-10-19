@@ -16,8 +16,11 @@ from typing import cast, get_args
 
 from opentelemetry.trace import Tracer
 
+from agent_desk import paths
 from agent_desk.core.events import Decision, Event, EventKind
 from agent_desk.daemon.broker import Broker, Pending
+from agent_desk.daemon.decision_log import DecisionLog
+from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.daemon.transport import (
     WIRE_VERSION,
     bind_unix_socket,
@@ -103,6 +106,7 @@ class Daemon:
         *,
         uid: int | None = None,
         wait_limit: float | None = None,
+        data_dir: Path | None = None,
         env: Mapping[str, str] | None = None,
         tracer: Tracer | None = None,
     ) -> None:
@@ -111,7 +115,10 @@ class Daemon:
         self._uid = os.getuid() if uid is None else uid
         self._wait_limit = permission_wait(e) if wait_limit is None else wait_limit
         self._tracer = tracer or setup_telemetry(e).get_tracer("agent_desk.daemon")
-        self.broker = Broker(on_complete=self._record_decision_span)
+        self.broker = Broker()
+        self.broker.subscribe(self._record_decision_span)
+        log = DecisionLog(paths.data_dir(e) if data_dir is None else data_dir)
+        self.queue = ApprovalQueue(self.broker, log)
         self._server: asyncio.Server | None = None
         self._sock: socket.socket | None = None
         self._socket_ino: int | None = None
@@ -139,7 +146,7 @@ class Daemon:
 
     async def stop(self) -> None:
         self._stopped.set()
-        self.broker.release_all("shutdown")
+        self.queue.shutdown()
         if self._server is not None:
             self._server.close()
             self._server = None
@@ -207,15 +214,17 @@ class Daemon:
         if event.kind == "permission_requested":
             await self._permission(event, reader, writer)
         elif event.kind == "permission_resolved" and event.request_key:
-            self.broker.release_key(event.request_key, "terminal")
-        elif event.kind in ("stopped", "session_ended"):
-            self.broker.release_session(event.session_id, "stop")
-        # Other kinds are observed by the approval queue (FN-05); nothing to do yet.
+            self.queue.on_terminal_event(event.request_key)
+        elif event.kind == "stopped":
+            self.queue.on_stop(event.session_id)
+        elif event.kind == "session_ended":
+            self.queue.on_session_end(event.session_id)
+        # Other kinds have no queue effect yet (the view host, FN-06, will listen).
 
     async def _permission(
         self, event: Event, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        pending = self.broker.submit(event)
+        pending = self.queue.add(event)
         eof = asyncio.create_task(reader.read())  # resolves when the hook goes away
         try:
             waiting: set[asyncio.Future[Decision | None] | asyncio.Task[bytes]] = {
@@ -226,7 +235,10 @@ class Daemon:
                 waiting, timeout=self._wait_limit, return_when=asyncio.FIRST_COMPLETED
             )
             if pending.future not in done:
-                self.broker.release(pending.id, "terminal" if eof in done else "timeout")
+                if eof in done:
+                    self.queue.release_gone(pending.id)
+                else:
+                    self.queue.release_timeout(pending.id)
         finally:
             eof.cancel()
         if eof.done() and not eof.cancelled():

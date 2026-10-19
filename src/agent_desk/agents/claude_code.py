@@ -12,11 +12,10 @@ rewrote the input (`updatedInput`, unused in v1) the keys would differ; the queu
 the request on `Stop` instead.
 """
 
-import hashlib
 import json
 from datetime import UTC, datetime
 
-from agent_desk.core.events import Decision, Event, Ignored
+from agent_desk.core.events import Decision, Event, Ignored, input_digest
 
 AGENT = "claude-code"
 MAX_RAW = 8 * 1024 * 1024
@@ -44,9 +43,7 @@ _KNOWN_EVENTS = frozenset(
 
 
 def request_key(session_id: str, tool_name: str, tool_input: dict[str, object]) -> str:
-    canonical = json.dumps(tool_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
-    return f"{session_id}:{tool_name}:{digest}"
+    return f"{session_id}:{tool_name}:{input_digest(tool_input)}"
 
 
 class _Bad(Exception):

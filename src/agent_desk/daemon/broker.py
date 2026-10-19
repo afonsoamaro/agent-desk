@@ -7,6 +7,7 @@ the request with `None`, which the hook turns into "no output": the terminal pro
 """
 
 import asyncio
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -16,7 +17,13 @@ from agent_desk.core.events import Decision, Event
 
 DEFAULT_CAPACITY = 256
 
+_log = logging.getLogger("agent_desk.broker")
+
 # (pending request, outcome "allow" | "deny" | "pass", released_by)
+#
+# `released_by` says how a request ended: `console` or `source` (a decision), `deferred` (left to
+# the terminal on purpose), `terminal` (answered there, or the hook went away), `stop`,
+# `abandoned` (the session ended), `timeout`, `shutdown`, `capacity`.
 CompleteCallback = Callable[["Pending", str, str], None]
 
 
@@ -41,8 +48,15 @@ class Broker:
         self, *, capacity: int = DEFAULT_CAPACITY, on_complete: CompleteCallback | None = None
     ) -> None:
         self._capacity = capacity
-        self._on_complete = on_complete
+        self._observers: list[CompleteCallback] = [] if on_complete is None else [on_complete]
         self._pending: dict[str, Pending] = {}
+
+    def subscribe(self, callback: CompleteCallback) -> None:
+        """Be told about every completion, in subscription order."""
+        self._observers.append(callback)
+
+    def get(self, pending_id: str) -> Pending | None:
+        return self._pending.get(pending_id)
 
     def pending(self) -> list[Pending]:
         """Open requests, oldest first."""
@@ -104,5 +118,9 @@ class Broker:
         self._pending.pop(pending.id, None)
         if not pending.future.done():
             pending.future.set_result(result)
-        if self._on_complete is not None:
-            self._on_complete(pending, outcome, released_by)
+        for observer in self._observers:
+            try:
+                observer(pending, outcome, released_by)
+            except Exception:
+                # one broken observer must not skip the others or undo the completion
+                _log.exception("completion observer failed")

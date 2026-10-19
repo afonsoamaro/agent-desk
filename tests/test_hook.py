@@ -365,3 +365,24 @@ def test_spans_cover_the_round_trip_and_time_to_decision_without_leaking_content
     assert "rm -rf" not in everything
     assert "billing-api" not in everything
     assert "abc123" not in everything
+
+
+def test_the_decision_is_logged_without_the_raw_command() -> None:
+    with short_dir() as base, _daemon(base) as d:
+        future = _start("PermissionRequest", "permission_request_bash", d)
+        (pending_id,) = d.wait_for_pending(1)
+        key = d.request_key_of(pending_id)
+        assert d.decide(pending_id, Decision(key, "allow", "console"))
+        future.result(5)
+        (path,) = list(d.data_dir.glob("decisions-*.jsonl"))
+        (line,) = path.read_text().splitlines()
+        record = json.loads(line)
+        assert (record["decision"], record["by"], record["reason"]) == (
+            "allow",
+            "console",
+            "decided",
+        )
+        assert record["tool_name"] == "Bash"
+        assert record["session_id"] == "abc123"
+        assert "rm -rf" not in line and "node_modules" not in line
+        assert oct(path.stat().st_mode & 0o777) == "0o600"
