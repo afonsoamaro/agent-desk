@@ -85,7 +85,7 @@ def _run(loc: str) -> int:
     from agent_desk.i18n import t
 
     async def serve() -> None:
-        daemon = Daemon(paths.runtime_dir())
+        daemon = Daemon(paths.runtime_dir(), data_dir=paths.data_dir())
         await daemon.start()
         print(t("run.listening", loc, path=daemon.socket_path), file=sys.stderr)
         loop = asyncio.get_running_loop()

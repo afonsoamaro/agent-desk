@@ -76,3 +76,11 @@ Anything else, and any malformed payload, becomes an `Ignored` result with a fix
 - **Do not install the hook yet.** Until the approval queue and a way to answer exist, a real permission request would wait for the full limit before falling back to the terminal.
 
 Spans (`daemon.hook_round_trip`, `daemon.time_to_decision`) are emitted by the daemon, never by the hook process, and carry no tool input, request key or project path.
+
+## Decision log
+
+Every way a permission request can end appends one line to `decisions-YYYY-MM.jsonl` in the data directory (`$XDG_DATA_HOME/agent-desk`, or `~/.local/share/agent-desk`). A new file starts each month (UTC); nothing is deleted. The directory is created with mode 0700 and the files with 0600.
+
+Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `decision` (`allow`, `deny`, `pass`, or `null` when the terminal answered and the log cannot tell which), `by` (`console`, `source`, `terminal`, `system`), `reason` and `latency_ms`. The `reason` is one of `decided`, `deferred`, `terminal`, `abandoned`, `stopped`, `timeout`, `shutdown`, `capacity`, and, for answers that arrived too late or for the wrong request, `late`, `unknown_key` and `key_mismatch`.
+
+The raw tool input is never written: `input_hash` is the first 16 hex characters of the SHA-256 of the canonical input, useful to correlate repeated requests. It is not a secret (a short command can be recovered from it by brute force), which is why the file is private. A write failure is logged once and never changes a decision.

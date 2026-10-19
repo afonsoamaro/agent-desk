@@ -4,6 +4,9 @@ These mirror `schema/v1/event.json` and `schema/v1/decision.json`, which are the
 for other languages. A test keeps the two in agreement.
 """
 
+import hashlib
+import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -19,6 +22,16 @@ EventKind = Literal[
 ResolvedBy = Literal["console", "terminal", "source"]
 Behavior = Literal["allow", "deny", "pass"]
 DecidedBy = Literal["console", "source"]
+
+
+def input_digest(tool_input: Mapping[str, object]) -> str:
+    """First 16 hex of the SHA-256 of the canonical JSON of a tool input.
+
+    The one canonical implementation: request keys and the decision log both use it. It is a
+    correlation aid, not a secret: a short, guessable input can be recovered by brute force.
+    """
+    canonical = json.dumps(tool_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 @dataclass(frozen=True, slots=True)

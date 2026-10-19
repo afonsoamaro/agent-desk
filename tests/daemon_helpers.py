@@ -38,9 +38,16 @@ class RunningDaemon:
     """
 
     def __init__(
-        self, runtime_dir: Path, *, wait_limit: float = 30.0, tracer: Tracer | None = None
+        self,
+        runtime_dir: Path,
+        *,
+        wait_limit: float = 30.0,
+        tracer: Tracer | None = None,
+        data_dir: Path | None = None,
     ) -> None:
         self._runtime_dir = runtime_dir
+        # never the real data directory: tests must not write to the user's decision log
+        self.data_dir = data_dir or runtime_dir.parent / "data"
         self._wait_limit = wait_limit
         self._tracer = tracer or TracerProvider().get_tracer("test")  # no exporter: quiet
         self._loop = asyncio.new_event_loop()
@@ -56,7 +63,11 @@ class RunningDaemon:
 
         async def build() -> None:
             self.daemon = Daemon(
-                self._runtime_dir, wait_limit=self._wait_limit, env={}, tracer=self._tracer
+                self._runtime_dir,
+                wait_limit=self._wait_limit,
+                data_dir=self.data_dir,
+                env={},
+                tracer=self._tracer,
             )
             await self.daemon.start()
 

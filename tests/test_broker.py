@@ -109,6 +109,25 @@ def test_non_permission_events_cannot_be_submitted() -> None:
     _run(body)
 
 
+def test_every_observer_runs_and_a_failing_one_changes_nothing() -> None:
+    async def body() -> None:
+        seen: list[str] = []
+
+        def broken(p: Pending, o: str, by: str) -> None:
+            raise RuntimeError("boom")
+
+        broker = Broker(on_complete=lambda p, o, by: seen.append("first"))
+        broker.subscribe(broken)
+        broker.subscribe(lambda p, o, by: seen.append("last"))
+        pending = broker.submit(_event())
+        assert broker.release(pending.id, "timeout")
+        assert seen == ["first", "last"]
+        assert pending.future.result() is None
+        assert broker.pending() == []
+
+    _run(body)
+
+
 def test_never_decides_alone_every_exit_without_decide_is_a_pass() -> None:
     async def body() -> None:
         outcomes: list[str] = []
