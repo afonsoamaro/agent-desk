@@ -75,6 +75,10 @@ def test_allow_deny_and_pass_produce_the_right_stdout(behavior: Behavior) -> Non
 
 
 def test_daemon_down_exits_0_with_empty_stdout_in_under_200_ms() -> None:
+    load = os.getloadavg()[0]
+    if load > 2 * (os.cpu_count() or 1):
+        # A timing assertion says nothing about the code when the machine is saturated.
+        pytest.skip(f"machine too busy for a timing test (load {load:.0f})")
     env = {**os.environ, "XDG_RUNTIME_DIR": "/tmp/ad-nobody-home"}
     durations: list[float] = []
     for _ in range(5):

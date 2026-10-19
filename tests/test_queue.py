@@ -180,6 +180,41 @@ def test_an_explicit_pass_decision_is_logged_as_deferred() -> None:
     _run(body)
 
 
+def test_decisions_survive_a_log_that_cannot_be_written() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        blocked = base / "data"
+        blocked.write_text("a file where the log directory should be")
+        log = DecisionLog(blocked, now=lambda: MOMENT)
+        q = ApprovalQueue(Broker(), log, mono=clock, now=lambda: MOMENT)
+        p = q.add(_event(0))
+        decision = _decide(p.request_key, "allow")
+        assert q.resolve(p.id, decision) == "decided"
+        assert (await p.future) == decision
+        assert q.resolve(p.id, decision) == "late"
+
+    _run(body)
+
+
+def test_a_late_line_takes_its_fields_from_the_resolved_request() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        p = q.add(_event(0, "s9", "make deploy"))
+        q.on_terminal_event(p.request_key)
+        q.resolve(p.id, _decide(p.request_key, "allow", "source"))
+        late = _lines(base)[-1]
+        assert late["reason"] == "late"
+        assert (late["agent"], late["session_id"], late["tool_name"]) == (
+            "claude-code",
+            "s9",
+            "Bash",
+        )
+        assert late["cwd"] == "/Users/dev/billing-api"
+        assert late["input_hash"] == input_digest({"command": "make deploy"})
+        assert (late["decision"], late["by"]) == ("allow", "source")
+
+    _run(body)
+
+
 def test_unknown_and_mismatched_attempts_are_logged_and_change_nothing() -> None:
     async def body(base: Path, clock: Clock) -> None:
         q = _queue(base, clock)

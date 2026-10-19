@@ -92,3 +92,21 @@ def test_an_unserializable_record_does_not_raise() -> None:
     with short_dir() as base:
         DecisionLog(base / "data", now=lambda: _at(2026, 3, 4)).append({"a": object()})
         assert not (Path(base) / "data" / "decisions-2026-03.jsonl").exists()
+
+
+def test_a_read_only_parent_does_not_raise_and_warns_once(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with short_dir() as base:
+        parent = base / "ro"
+        parent.mkdir(mode=0o500)
+        parent.chmod(0o500)  # nothing can be created inside
+        log = DecisionLog(parent / "data", now=lambda: _at(2026, 3, 4))
+        try:
+            with caplog.at_level(logging.WARNING, logger="agent_desk.decision_log"):
+                log.append({"a": 1})
+                log.append({"a": 2})
+        finally:
+            parent.chmod(0o700)
+        assert [r.getMessage() for r in caplog.records] == ["decision log write failed"]
+        assert not (parent / "data").exists()
