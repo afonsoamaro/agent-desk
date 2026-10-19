@@ -1,15 +1,17 @@
-"""The `agent-desk` command line. Every string comes from the message catalogs."""
+"""The `agent-desk` command line. Every string comes from the message catalogs.
 
-import argparse
+Imports are lazy on purpose: `agent-desk hook` runs on every Claude Code hook and must start
+fast, so it is dispatched before the parser, the registry or the catalogs are loaded.
+"""
+
 import sys
 from collections.abc import Callable, Iterable, Sequence
-from importlib.metadata import EntryPoint
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from agent_desk import __version__
-from agent_desk.core.registry import load_group
-from agent_desk.core.views import View
-from agent_desk.i18n import resolve_locale, t
+if TYPE_CHECKING:
+    import argparse
+    from importlib.metadata import EntryPoint
 
 COMMANDS = (
     "run",
@@ -29,6 +31,11 @@ EXIT_NOT_IMPLEMENTED = 2
 
 
 def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
+    import argparse
+
+    from agent_desk import __version__
+    from agent_desk.i18n import t
+
     def tr(key: str, **params: object) -> str:
         return t(key, loc, **params)
 
@@ -51,6 +58,10 @@ def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
 
 
 def _preview(view_name: str, out: Path, loc: str, eps: Iterable[EntryPoint] | None) -> int:
+    from agent_desk.core.registry import load_group
+    from agent_desk.core.views import View
+    from agent_desk.i18n import t
+
     factory = load_group("agent_desk.views", eps).get(view_name)
     if not callable(factory):
         print(t("preview.unknown_view", loc, view=view_name), file=sys.stderr)
@@ -64,12 +75,64 @@ def _preview(view_name: str, out: Path, loc: str, eps: Iterable[EntryPoint] | No
     return 0
 
 
+def _run(loc: str) -> int:
+    import asyncio
+    import signal
+
+    from agent_desk import paths
+    from agent_desk.daemon.server import Daemon
+    from agent_desk.daemon.transport import AlreadyRunningError, RuntimeDirError
+    from agent_desk.i18n import t
+
+    async def serve() -> None:
+        daemon = Daemon(paths.runtime_dir())
+        await daemon.start()
+        print(t("run.listening", loc, path=daemon.socket_path), file=sys.stderr)
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, daemon.request_stop)
+        await daemon.serve_forever()
+        print(t("run.stopped", loc), file=sys.stderr)
+
+    try:
+        asyncio.run(serve())
+    except AlreadyRunningError:
+        print(t("run.already_running", loc), file=sys.stderr)
+        return 1
+    except RuntimeDirError:
+        print(t("run.unsafe_runtime_dir", loc, path=paths.runtime_dir()), file=sys.stderr)
+        return 1
+    return 0
+
+
+def _hook(event_name: str) -> int:
+    import os
+    from datetime import UTC, datetime
+
+    from agent_desk.hook import run_hook
+
+    return run_hook(
+        event_name,
+        stdin=sys.stdin.buffer,
+        stdout=sys.stdout,
+        env=os.environ,
+        now=datetime.now(UTC),
+    )
+
+
 def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None = None) -> int:
     """Run the CLI. `eps` replaces the installed view entry points (used by tests)."""
+    args_list = sys.argv[1:] if argv is None else list(argv)
+    if len(args_list) == 2 and args_list[0] == "hook":
+        return _hook(args_list[1])
+
+    from agent_desk.i18n import resolve_locale, t
+
     loc = resolve_locale()
-    args = build_parser(loc).parse_args(argv)
+    args = build_parser(loc).parse_args(args_list)
     handlers: dict[str, Callable[[], int]] = {
         "preview": lambda: _preview(args.view, args.out, loc, eps),
+        "run": lambda: _run(loc),
     }
     handler = handlers.get(args.command)
     if handler is not None:

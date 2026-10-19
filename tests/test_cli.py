@@ -26,8 +26,6 @@ def test_help_lists_all_ten_subcommands(capsys: pytest.CaptureFixture[str]) -> N
 @pytest.mark.parametrize(
     "argv",
     [
-        ["run"],
-        ["hook", "PermissionRequest"],
         ["devices"],
         ["setup"],
         ["open"],
@@ -52,3 +50,14 @@ def test_help_follows_the_locale(monkeypatch: pytest.MonkeyPatch) -> None:
         [sys.executable, "-m", "agent_desk", "--help"], capture_output=True, text=True, check=True
     )
     assert "dispositivos de entrada" in result.stdout
+
+
+def test_hook_with_garbage_stdin_exits_0_and_prints_nothing() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "agent_desk", "hook", "PermissionRequest"],
+        input=b"{ not json",
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout == b""

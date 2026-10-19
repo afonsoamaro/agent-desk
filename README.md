@@ -64,3 +64,15 @@ The Claude Code adapter (`agents/claude_code.py`) maps hook payloads like this:
 | `Stop`, `SessionStart`, `SessionEnd` | `stopped`, `session_started`, `session_ended` |
 
 Anything else, and any malformed payload, becomes an `Ignored` result with a fixed reason; the adapter never raises and never echoes payload content. A permission request has no `tool_use_id`, so requests are keyed by session, tool name and a hash of the tool input.
+
+## Daemon and hook
+
+`agent-desk run` starts the daemon in the foreground. `agent-desk hook <event>` is the command Claude Code runs for each hook: it reads the payload from stdin, validates it, and forwards it to the daemon over a unix socket. For a permission request it then waits for a decision.
+
+- **The terminal always works.** The hook exits 0 and prints nothing unless a decision is `allow` or `deny`. If the daemon is down, unreachable, slow (the wait limit is 590 s, `AGENT_DESK_PERMISSION_WAIT` overrides it), or the answer does not match the request, Claude Code's own prompt carries on.
+- **The daemon never decides on its own.** A request completes with `allow` or `deny` only through an explicit decision from an input or a decision source. Timeouts, shutdown, a session ending, or the terminal answering first all release the waiting hook with no output.
+- **Who can talk to it.** The socket lives in a directory created with mode 0700 (`$XDG_RUNTIME_DIR/agent-desk`, or `/tmp/agent-desk-<uid>` when that path would be too long for the platform) and is created with mode 0600. Both sides check instead of trusting: the directory must be a real directory owned by you with no group or other access, the socket must be owned by you, and the peer's uid must be yours. A socket planted by another user is ignored by the hook.
+- **Residual risk.** Any process running as your user can still connect. The socket protects against other users, not against your own malware.
+- **Do not install the hook yet.** Until the approval queue and a way to answer exist, a real permission request would wait for the full limit before falling back to the terminal.
+
+Spans (`daemon.hook_round_trip`, `daemon.time_to_decision`) are emitted by the daemon, never by the hook process, and carry no tool input, request key or project path.
