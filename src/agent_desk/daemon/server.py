@@ -1,0 +1,240 @@
+"""The daemon: accepts hook connections, routes events, and closes the loop on shutdown.
+
+Logging is fixed-text only. Tool input, request keys and project paths never reach a log
+line or a span attribute.
+"""
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import socket
+from collections.abc import Mapping
+from pathlib import Path
+from typing import cast, get_args
+
+from opentelemetry.trace import Tracer
+
+from agent_desk.core.events import Decision, Event, EventKind
+from agent_desk.daemon.broker import Broker, Pending
+from agent_desk.daemon.transport import (
+    WIRE_VERSION,
+    bind_unix_socket,
+    encode_line,
+    peer_uid,
+    permission_wait,
+    prepare_runtime_dir,
+)
+from agent_desk.telemetry import setup_telemetry
+
+SOCKET_NAME = "d.sock"
+REQUEST_LINE_TIMEOUT = 10.0
+# Slightly above the adapter's 8 MiB payload cap, to leave room for the envelope.
+MAX_LINE_BYTES = 9 * 1024 * 1024
+SHUTDOWN_GRACE = 2.0
+
+_log = logging.getLogger("agent_desk.daemon")
+_KINDS = frozenset(get_args(EventKind))
+_RESOLVED_BY = frozenset({"console", "terminal", "source"})
+
+
+def _str(raw: Mapping[str, object], name: str) -> str | None:
+    value = raw.get(name)
+    return value if isinstance(value, str) and value else None
+
+
+def _opt_str(raw: Mapping[str, object], name: str) -> str | None:
+    value = raw.get(name)
+    return value if isinstance(value, str) else None
+
+
+def event_from_wire(line: bytes) -> Event | None:
+    """Rebuild an event from a request line, field by field. None for anything off-contract."""
+    try:
+        message = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(message, dict) or message.get("v") != WIRE_VERSION:
+        return None
+    raw = message.get("event")
+    if not isinstance(raw, dict):
+        return None
+    kind = raw.get("kind")
+    agent, session_id, cwd, ts = (_str(raw, n) for n in ("agent", "session_id", "cwd", "ts"))
+    if kind not in _KINDS or not (agent and session_id and cwd and ts):
+        return None
+    head = (agent, session_id, cwd, ts)
+    if kind == "permission_requested":
+        key, tool_name = _str(raw, "request_key"), _str(raw, "tool_name")
+        tool_input, suggestions = raw.get("tool_input"), raw.get("suggestions")
+        if not (key and tool_name and isinstance(tool_input, dict)):
+            return None
+        if suggestions is not None and not (
+            isinstance(suggestions, list) and all(isinstance(s, dict) for s in suggestions)
+        ):
+            return None
+        return Event(
+            kind,
+            *head,
+            request_key=key,
+            tool_name=tool_name,
+            tool_input=tool_input,
+            suggestions=suggestions,
+        )
+    if kind == "permission_resolved":
+        key, by = _str(raw, "request_key"), raw.get("by")
+        if not key or by not in _RESOLVED_BY:
+            return None
+        return Event(kind, *head, request_key=key, by=by, tool_name=_opt_str(raw, "tool_name"))
+    if kind == "needs_input":
+        return Event(kind, *head, message=_opt_str(raw, "message"))
+    if kind == "session_started":
+        return Event(kind, *head, source=_opt_str(raw, "source"))
+    if kind == "session_ended":
+        return Event(kind, *head, reason=_opt_str(raw, "reason"))
+    return Event(cast(EventKind, kind), *head)
+
+
+class Daemon:
+    def __init__(
+        self,
+        runtime_dir: Path,
+        *,
+        uid: int | None = None,
+        wait_limit: float | None = None,
+        env: Mapping[str, str] | None = None,
+        tracer: Tracer | None = None,
+    ) -> None:
+        e = os.environ if env is None else env
+        self._runtime_dir = runtime_dir
+        self._uid = os.getuid() if uid is None else uid
+        self._wait_limit = permission_wait(e) if wait_limit is None else wait_limit
+        self._tracer = tracer or setup_telemetry(e).get_tracer("agent_desk.daemon")
+        self.broker = Broker(on_complete=self._record_decision_span)
+        self._server: asyncio.Server | None = None
+        self._sock: socket.socket | None = None
+        self._socket_ino: int | None = None
+        self._stopped = asyncio.Event()
+        self._handlers: set[asyncio.Task[None]] = set()
+
+    @property
+    def socket_path(self) -> Path:
+        return self._runtime_dir / SOCKET_NAME
+
+    async def start(self) -> None:
+        prepare_runtime_dir(self._runtime_dir, self._uid)
+        self._sock = bind_unix_socket(self.socket_path, self._uid)
+        self._socket_ino = os.lstat(self.socket_path).st_ino
+        self._server = await asyncio.start_unix_server(
+            self._handle, sock=self._sock, limit=MAX_LINE_BYTES
+        )
+
+    async def serve_forever(self) -> None:
+        await self._stopped.wait()
+        await self.stop()
+
+    def request_stop(self) -> None:
+        self._stopped.set()
+
+    async def stop(self) -> None:
+        self._stopped.set()
+        self.broker.release_all("shutdown")
+        if self._server is not None:
+            self._server.close()
+            self._server = None
+        if self._handlers:
+            _, still = await asyncio.wait(set(self._handlers), timeout=SHUTDOWN_GRACE)
+            for task in still:
+                task.cancel()
+        if self._sock is not None:
+            self._sock.close()
+            self._sock = None
+        try:
+            if os.lstat(self.socket_path).st_ino == self._socket_ino:
+                os.unlink(self.socket_path)
+        except OSError:
+            pass
+
+    def _record_decision_span(self, pending: Pending, outcome: str, released_by: str) -> None:
+        span = self._tracer.start_span("daemon.time_to_decision", start_time=pending.submitted_ns)
+        span.set_attribute("agent_desk.outcome", outcome)
+        span.set_attribute("agent_desk.released_by", released_by)
+        span.end()
+
+    def _peer_is_us(self, writer: asyncio.StreamWriter) -> bool:
+        transport_sock = writer.get_extra_info("socket")
+        if transport_sock is None:
+            return False
+        with socket.fromfd(transport_sock.fileno(), socket.AF_UNIX, socket.SOCK_STREAM) as dup:
+            return peer_uid(dup) == self._uid
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        task = asyncio.current_task()
+        if task is not None:
+            self._handlers.add(task)
+        span = self._tracer.start_span("daemon.hook_round_trip")
+        try:
+            if not self._peer_is_us(writer):
+                _log.warning("connection from another user rejected")
+                return
+            try:
+                line = await asyncio.wait_for(reader.readline(), REQUEST_LINE_TIMEOUT)
+            except TimeoutError, ValueError, ConnectionError:
+                _log.warning("request line missing, too long or interrupted")
+                return
+            event = event_from_wire(line)
+            if event is None:
+                _log.warning("request off-contract; dropped")
+                return
+            span.set_attribute("agent_desk.event_kind", event.kind)
+            await self._route(event, reader, writer)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            _log.exception("connection handler failed")
+        finally:
+            span.end()
+            writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
+            if task is not None:
+                self._handlers.discard(task)
+
+    async def _route(
+        self, event: Event, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        if event.kind == "permission_requested":
+            await self._permission(event, reader, writer)
+        elif event.kind == "permission_resolved" and event.request_key:
+            self.broker.release_key(event.request_key, "terminal")
+        elif event.kind in ("stopped", "session_ended"):
+            self.broker.release_session(event.session_id, "stop")
+        # Other kinds are observed by the approval queue (FN-05); nothing to do yet.
+
+    async def _permission(
+        self, event: Event, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        pending = self.broker.submit(event)
+        eof = asyncio.create_task(reader.read())  # resolves when the hook goes away
+        try:
+            waiting: set[asyncio.Future[Decision | None] | asyncio.Task[bytes]] = {
+                pending.future,
+                eof,
+            }
+            done, _ = await asyncio.wait(
+                waiting, timeout=self._wait_limit, return_when=asyncio.FIRST_COMPLETED
+            )
+            if pending.future not in done:
+                self.broker.release(pending.id, "terminal" if eof in done else "timeout")
+        finally:
+            eof.cancel()
+        if eof.done() and not eof.cancelled():
+            return  # the hook is gone; nobody to answer
+        decision: Decision | None = pending.future.result()
+        writer.write(
+            encode_line(
+                {"v": WIRE_VERSION, "decision": None if decision is None else decision.to_dict()}
+            )
+        )
+        await writer.drain()

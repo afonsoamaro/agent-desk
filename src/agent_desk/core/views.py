@@ -1,8 +1,9 @@
 """The contract a view fulfils for `agent-desk preview`."""
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from PIL.Image import Image
+if TYPE_CHECKING:
+    from PIL.Image import Image
 
 
 class View(Protocol):

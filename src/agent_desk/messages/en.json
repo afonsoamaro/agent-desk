@@ -25,5 +25,9 @@
   "preview.written": {
     "one": "Wrote {count} frame to {out}.",
     "other": "Wrote {count} frames to {out}."
-  }
+  },
+  "run.listening": "Listening on {path}",
+  "run.stopped": "Stopped.",
+  "run.already_running": "Another agent-desk daemon is already running.",
+  "run.unsafe_runtime_dir": "Cannot use {path}: it must be a private directory owned by you."
 }

@@ -25,5 +25,9 @@
   "preview.written": {
     "one": "{count} cuadro guardado en {out}.",
     "other": "{count} cuadros guardados en {out}."
-  }
+  },
+  "run.listening": "Escuchando en {path}",
+  "run.stopped": "Detenido.",
+  "run.already_running": "Ya hay otro daemon de agent-desk en ejecución.",
+  "run.unsafe_runtime_dir": "No se puede usar {path}: debe ser un directorio privado de tu propiedad."
 }
