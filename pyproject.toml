@@ -22,6 +22,9 @@ dev = [
     "types-jsonschema==4.26.0.20261006",
 ]
 
+[project.entry-points."agent_desk.views"]
+approval = "agent_desk.views.approval:ApprovalView"
+
 [project.scripts]
 agent-desk = "agent_desk.cli:main"
 
@@ -38,6 +41,10 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# The mock commands are deliberately longer than a line: they exercise wrapping.
+"src/agent_desk/views/approval/mock.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.14"

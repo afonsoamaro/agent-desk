@@ -29,5 +29,23 @@
   "run.listening": "Escuchando en {path}",
   "run.stopped": "Detenido.",
   "run.already_running": "Ya hay otro daemon de agent-desk en ejecución.",
-  "run.unsafe_runtime_dir": "No se puede usar {path}: debe ser un directorio privado de tu propiedad."
+  "run.unsafe_runtime_dir": "No se puede usar {path}: debe ser un directorio privado de tu propiedad.",
+  "approval.counter": "{index} de {count}",
+  "approval.waiting": "esperando {age}",
+  "approval.overflow": {
+    "one": "▼ {count} línea más · gira el botón para desplazar",
+    "other": "▼ {count} líneas más · gira el botón para desplazar"
+  },
+  "approval.key.allow": "PERMITIR",
+  "approval.key.deny": "DENEGAR",
+  "approval.key.terminal": "TERMINAL",
+  "approval.key.confirm": "CONFIRMAR",
+  "approval.key.back": "VOLVER",
+  "approval.knob.next": "siguiente",
+  "approval.confirm.title": "¿Permitir siempre esta regla?",
+  "approval.empty": "Ninguna solicitud pendiente",
+  "approval.dest.session": "esta sesión",
+  "approval.dest.localSettings": "configuración local",
+  "approval.dest.projectSettings": "configuración del proyecto",
+  "approval.dest.userSettings": "configuración del usuario"
 }
