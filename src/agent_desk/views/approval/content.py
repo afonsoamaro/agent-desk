@@ -21,6 +21,7 @@ class ToolContent:
     body: tuple[str, ...]
     description: str | None = None
     target: str | None = None
+    extras: tuple[str, ...] = ()  # every input field the card does not already show
 
 
 def _json_lines(tool_input: Mapping[str, object]) -> tuple[str, ...]:
@@ -36,6 +37,30 @@ def _str(tool_input: Mapping[str, object], name: str) -> str | None:
     return value.replace("\r\n", "\n") if isinstance(value, str) else None
 
 
+_KNOWN = {
+    "Bash": frozenset({"command", "description"}),
+    "Edit": frozenset({"file_path", "old_string", "new_string"}),
+    "Write": frozenset({"file_path", "content"}),
+}
+
+
+def _extras(tool_name: str, tool_input: Mapping[str, object]) -> tuple[str, ...]:
+    """`key: value` for every field outside the known set: options like `timeout`,
+    `run_in_background`, `replace_all` or `dangerouslyDisableSandbox` change what an approval
+    means, so they are shown, never dropped."""
+    known = _KNOWN.get(tool_name, frozenset())
+    lines: list[str] = []
+    for key, value in tool_input.items():
+        if key in known:
+            continue
+        try:
+            shown = json.dumps(value, ensure_ascii=False)
+        except TypeError, ValueError:
+            shown = repr(value)
+        lines.append(f"{key}: {shown}")
+    return tuple(lines)
+
+
 def describe_tool(tool_name: str, tool_input: Mapping[str, object]) -> ToolContent:
     """Shell commands as lines, edits as `-`/`+` lines, everything else as indented JSON."""
     if not isinstance(tool_input, Mapping):  # the contract says Mapping; never trust it
@@ -46,7 +71,10 @@ def describe_tool(tool_name: str, tool_input: Mapping[str, object]) -> ToolConte
         if command is None:
             return fallback
         return ToolContent(
-            "shell", tuple(command.split("\n")), description=_str(tool_input, "description")
+            "shell",
+            tuple(command.split("\n")),
+            description=_str(tool_input, "description"),
+            extras=_extras(tool_name, tool_input),
         )
     if tool_name == "Edit":
         path = _str(tool_input, "file_path")
@@ -56,12 +84,17 @@ def describe_tool(tool_name: str, tool_input: Mapping[str, object]) -> ToolConte
         body = tuple(f"- {line}" for line in old.split("\n")) + tuple(
             f"+ {line}" for line in new.split("\n")
         )
-        return ToolContent("diff", body, target=path)
+        return ToolContent("diff", body, target=path, extras=_extras(tool_name, tool_input))
     if tool_name == "Write":
         path, content = _str(tool_input, "file_path"), _str(tool_input, "content")
         if path is None or content is None:
             return fallback
-        return ToolContent("text", tuple(content.split("\n")), target=path)
+        return ToolContent(
+            "text",
+            tuple(content.split("\n")),
+            target=path,
+            extras=_extras(tool_name, tool_input),
+        )
     return fallback
 
 

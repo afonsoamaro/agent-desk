@@ -135,3 +135,41 @@ def test_a_lone_cr_is_kept_for_the_renderer_to_make_visible() -> None:
 def test_a_tool_input_that_is_not_a_mapping_does_not_raise(bad: object) -> None:
     content = describe_tool("Bash", bad)  # type: ignore[arg-type]
     assert content.kind == "text" and content.body == (repr(bad),)
+
+
+def test_bash_options_outside_command_and_description_are_disclosed() -> None:
+    content = describe_tool(
+        "Bash",
+        {
+            "command": "ls",
+            "description": "d",
+            "timeout": 120000,
+            "run_in_background": True,
+            "dangerouslyDisableSandbox": True,
+        },
+    )
+    assert content.extras == (
+        "timeout: 120000",
+        "run_in_background: true",
+        "dangerouslyDisableSandbox: true",
+    )
+
+
+def test_edit_replace_all_is_disclosed_and_known_fields_are_not_repeated() -> None:
+    content = describe_tool(
+        "Edit",
+        {"file_path": "f", "old_string": "a", "new_string": "b", "replace_all": True},
+    )
+    assert content.extras == ("replace_all: true",)
+    assert (
+        describe_tool("Edit", {"file_path": "f", "old_string": "a", "new_string": "b"}).extras == ()
+    )
+    assert describe_tool("Bash", {"command": "ls", "description": "d"}).extras == ()
+    assert describe_tool("Write", {"file_path": "f", "content": "c", "mode": "0777"}).extras == (
+        'mode: "0777"',
+    )
+
+
+def test_an_option_value_that_cannot_be_serialized_is_still_shown() -> None:
+    content = describe_tool("Bash", {"command": "ls", "odd": object()})
+    assert len(content.extras) == 1 and content.extras[0].startswith("odd: ")

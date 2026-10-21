@@ -23,6 +23,7 @@ class ApprovalModel:
     body: tuple[str, ...]
     description: str | None = None
     target: str | None = None
+    extras: tuple[str, ...] = ()
     scroll: int = 0
     suggestion: tuple[str, ...] | None = None
     confirming: bool = False
