@@ -12,13 +12,55 @@ from PIL import Image, ImageDraw, ImageFont
 from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.approval.content import format_age
-from agent_desk.views.approval.layout import layout_body
+from agent_desk.views.approval.layout import Line, layout_body
 from agent_desk.views.approval.model import SIZES, ApprovalModel, Orientation
-from agent_desk.views.fonts import Weight, font
+from agent_desk.views.fonts import font
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
 
 Segment = tuple[str, str]  # (text, color)
+
+
+GUTTER_COLUMNS = 2
+CONTINUATION = "↪"
+BOLD_STYLES = frozenset({"tool", "heading"})
+
+
+def _style_colors(theme: Theme) -> dict[str, str]:
+    palette = theme.palette
+    return {
+        "plain": palette.foreground,
+        "prompt": palette.foreground,
+        "add": palette.success,
+        "remove": palette.destructive,
+        "tool": palette.primary,
+        "target": palette.foreground,
+        "option": palette.warning,
+        "heading": palette.warning,
+    }
+
+
+def _lines(model: ApprovalModel, loc: str | None) -> list[Line]:
+    """Everything the card shows, as one list of logical lines (styles fixed here, once)."""
+    if model.confirming:
+        heading = [Line(t("approval.confirm.title", loc), "heading")]
+        return heading + [Line(text) for text in model.suggestion or ()]
+    lines: list[Line] = []
+    if model.kind != "shell":
+        lines.append(Line(model.tool_name, "tool"))
+    if model.target:
+        lines.append(Line(model.target, "target"))
+    lines.extend(Line(text, "option") for text in model.extras)
+    for index, text in enumerate(model.body):
+        if model.kind == "shell":
+            lines.append(Line(text, "prompt" if index == 0 else "plain"))
+        elif model.kind == "diff" and text.startswith("+ "):
+            lines.append(Line(text, "add"))
+        elif model.kind == "diff" and text.startswith("- "):
+            lines.append(Line(text, "remove"))
+        else:
+            lines.append(Line(text))
+    return lines
 
 
 def _bindings(model: ApprovalModel | None, loc: str | None) -> tuple[Binding, ...]:
@@ -82,18 +124,6 @@ def _draw_header(
     return y + space.sm
 
 
-def _line_segments(text: str, style: str, first: bool, theme: Theme) -> list[Segment]:
-    palette = theme.palette
-    if style == "shell" and first:
-        return [("$ ", palette.primary), (text[2:], palette.foreground)]
-    if style == "diff":
-        if text.startswith("+ "):
-            return [(text, palette.success)]
-        if text.startswith("- "):
-            return [(text, palette.destructive)]
-    return [(text, palette.foreground)]
-
-
 def _clean(model: ApprovalModel, face: ImageFont.FreeTypeFont) -> ApprovalModel:
     """Every string that came from the agent is made fully visible before it is laid out."""
 
@@ -145,50 +175,27 @@ def render(
     card = (space.sm, content_top, width - space.sm - 1, strip_top - space.sm)
     draw.rounded_rectangle(card, radius=theme.material.radius, fill=palette.muted)
     x0, x1 = card[0] + space.sm, card[2] - space.sm
-    columns = columns_for(regular, x1 - x0)
+    advance = regular.getlength("M")
+    gutter = GUTTER_COLUMNS * advance
+    columns = columns_for(regular, x1 - x0 - gutter)
     y = card[1] + space.sm
     rows_fit = max(1, int((card[3] - space.sm - y) // row))
 
-    pinned: list[tuple[str, str, Weight]] = []
-    if model.confirming:
-        pinned.append((t("approval.confirm.title", loc), palette.warning, "bold"))
-        body_lines: tuple[str, ...] = model.suggestion or ()
-        kind = "text"
-    else:
-        if model.kind != "shell":
-            pinned.append((model.tool_name, palette.primary, "bold"))
-            if model.target:
-                pinned.extend(
-                    (r, palette.foreground, "regular") for r in wrap_chars(model.target, columns)
-                )
-        body_lines = model.body
-        kind = model.kind
-    if kind == "shell":
-        body_lines = tuple(
-            [f"$ {body_lines[0]}"] + [f"  {line}" for line in body_lines[1:]]
-            if body_lines
-            else ["$ "]
-        )
-
-    for text, color, weight in pinned:
-        draw.text((x0, y), text, font=font(weight, fonts.small), fill=color)
-        y += row
     shown = layout_body(
-        body_lines,
+        _lines(model, loc),
         columns,
-        max(1, rows_fit - len(pinned)),
+        rows_fit,
         model.scroll,
         lambda n: t("approval.overflow", loc, count=n),
     )
-    for i, text in enumerate(shown.visible):
-        # only the first wrapped row of a shell command carries the prompt
-        segments = _line_segments(
-            text, kind, first=(i == 0 and shown.hidden_above == 0), theme=theme
-        )
-        x = float(x0)
-        for part, color in segments:
-            draw.text((x, y), part, font=regular, fill=color)
-            x += regular.getlength(part)
+    colors = _style_colors(theme)
+    for item in shown.visible:
+        face = font("bold" if item.style in BOLD_STYLES else "regular", fonts.small)
+        if item.continued:
+            draw.text((x0, y), CONTINUATION, font=regular, fill=palette.muted_foreground)
+        elif item.style == "prompt":
+            draw.text((x0, y), "$", font=font("bold", fonts.small), fill=palette.primary)
+        draw.text((x0 + gutter, y), item.text, font=face, fill=colors[item.style])
         y += row
     for text in shown.indicator:
         draw.text((x0, y), text, font=regular, fill=palette.warning)

@@ -11,7 +11,7 @@ from agent_desk.i18n import LOCALES
 from agent_desk.theme import Mode, get_theme
 from agent_desk.views.approval import ApprovalView
 from agent_desk.views.approval.content import describe_tool
-from agent_desk.views.approval.layout import layout_body
+from agent_desk.views.approval.layout import Line, layout_body
 from agent_desk.views.approval.mock import mock_models
 from agent_desk.views.approval.model import SIZES, ApprovalModel, Orientation
 from agent_desk.views.approval.render import render
@@ -26,15 +26,18 @@ def _overflow(count: int) -> str:
     return f"▼ {count} more lines · press knob to scroll"
 
 
+def _lines(count: int) -> list[Line]:
+    return [Line(f"line {i}") for i in range(count)]
+
+
 def test_layout_shows_everything_when_it_fits() -> None:
-    layout = layout_body(["a", "b", "c"], 20, 5, 0, _overflow)
-    assert layout.visible == ("a", "b", "c")
+    layout = layout_body([Line("a"), Line("b"), Line("c")], 20, 5, 0, _overflow)
+    assert [row.text for row in layout.visible] == ["a", "b", "c"]
     assert (layout.hidden_above, layout.hidden_below, layout.indicator) == (0, 0, ())
 
 
 def test_layout_counts_exactly_what_is_hidden_and_reserves_a_row_for_the_indicator() -> None:
-    lines = [f"line {i}" for i in range(30)]
-    layout = layout_body(lines, 40, 10, 0, _overflow)
+    layout = layout_body(_lines(30), 40, 10, 0, _overflow)
     assert len(layout.visible) + len(layout.indicator) <= 10
     assert layout.hidden_above == 0
     assert len(layout.visible) + layout.hidden_below == 30  # nothing vanishes
@@ -42,28 +45,44 @@ def test_layout_counts_exactly_what_is_hidden_and_reserves_a_row_for_the_indicat
 
 
 def test_layout_scrolls_and_reports_what_is_above() -> None:
-    lines = [f"line {i}" for i in range(30)]
-    layout = layout_body(lines, 40, 10, 5, _overflow)
-    assert layout.visible[0] == "line 5"
+    layout = layout_body(_lines(30), 40, 10, 5, _overflow)
+    assert layout.visible[0].text == "line 5"
     assert layout.hidden_above == 5
     assert layout.hidden_above + len(layout.visible) + layout.hidden_below == 30
 
 
 def test_scroll_past_the_end_is_clamped_to_the_last_window() -> None:
-    lines = [f"line {i}" for i in range(30)]
-    layout = layout_body(lines, 40, 10, 999, _overflow)
-    assert layout.visible[-1] == "line 29" and layout.hidden_below == 0
+    layout = layout_body(_lines(30), 40, 10, 999, _overflow)
+    assert layout.visible[-1].text == "line 29" and layout.hidden_below == 0
     assert layout.indicator == ()
 
 
 def test_wrapped_rows_count_toward_the_hidden_lines() -> None:
-    layout = layout_body(["x" * 100], 10, 4, 0, _overflow)  # ten rows of ten characters
+    layout = layout_body([Line("x" * 100)], 10, 4, 0, _overflow)  # ten rows of ten characters
     assert len(layout.visible) + layout.hidden_below == 10
 
 
 def test_a_tiny_window_still_shows_one_row() -> None:
-    layout = layout_body(["a", "b", "c"], 20, 1, 0, _overflow)
-    assert len(layout.visible) == 1
+    assert len(layout_body(_lines(3), 20, 1, 0, _overflow).visible) == 1
+
+
+def test_continuation_rows_keep_their_lines_style_and_are_flagged() -> None:
+    # a removed line whose wrapped tail starts with "+ " must not pass for an added line
+    removed = Line("- " + "a" * 8 + " + looks like an added line", "remove")
+    layout = layout_body([removed, Line("+ real addition", "add")], 10, 20, 0, _overflow)
+    rows = layout.visible
+    assert [r.continued for r in rows[:4]] == [False, True, True, True]
+    assert {r.style for r in rows[:4]} == {"remove"}
+    added = [r for r in rows if r.style == "add"]
+    assert added and not added[0].continued  # the real addition starts a new line
+    assert any(r.text.startswith("+ ") and r.continued for r in rows)
+
+
+def test_a_long_tool_name_and_target_wrap_and_are_counted() -> None:
+    name, target = "mcp__" + "n" * 100, "/very/" + "long/" * 60 + "file.py"
+    layout = layout_body([Line(name, "tool"), Line(target, "target")], 30, 40, 0, _overflow)
+    assert "".join(r.text for r in layout.visible if r.style == "tool") == name
+    assert "".join(r.text for r in layout.visible if r.style == "target") == target
 
 
 def test_mock_frames_are_the_twelve_expected_names_and_sizes() -> None:
@@ -99,8 +118,10 @@ def test_the_long_command_overflows_and_the_short_one_does_not() -> None:
         columns = columns_for(font("regular", fonts.small), width - 4 * THEME.material.spacing.sm)
         long_model, short_model = models["long"], models["short"]
         assert long_model is not None and short_model is not None
-        assert layout_body(long_model.body, columns, 8, 0, _overflow).hidden_below > 0, orientation
-        assert layout_body(short_model.body, columns, 8, 0, _overflow).hidden_below == 0
+        long_lines = [Line(text) for text in long_model.body]
+        short_lines = [Line(text) for text in short_model.body]
+        assert layout_body(long_lines, columns, 8, 0, _overflow).hidden_below > 0, orientation
+        assert layout_body(short_lines, columns, 8, 0, _overflow).hidden_below == 0
 
 
 def test_light_and_dark_render_and_differ() -> None:
@@ -214,3 +235,36 @@ def test_a_malformed_tool_input_renders_without_raising(tool: str, bad: object) 
         1, 1, "s", 1, tool, content.kind, content.body, content.description, content.target
     )
     render(model, "landscape", THEME, "en")
+
+
+def _strip_pixels(image: Image.Image) -> bytes:
+    width, height = image.size
+    return image.crop((0, height - 40, width, height)).tobytes()
+
+
+@pytest.mark.parametrize("orientation", list(SIZES))
+def test_a_huge_target_or_tool_name_cannot_draw_over_the_binding_strip(
+    orientation: Orientation,
+) -> None:
+    def model(tool: str, target: str) -> ApprovalModel:
+        return ApprovalModel(1, 1, "s", 5, tool, "diff", ("- a", "+ b"), None, target)
+
+    calm = render(model("Edit", "src/a.py"), orientation, THEME, "en")
+    huge = render(model("mcp__" + "t" * 5000, "/p" * 5000), orientation, THEME, "en")
+    assert _strip_pixels(calm) == _strip_pixels(huge)
+
+
+def test_every_input_field_the_card_does_not_show_is_disclosed() -> None:
+    plain = ApprovalModel(1, 1, "s", 5, "Bash", "shell", ("ls",))
+    flagged = ApprovalModel(
+        1, 1, "s", 5, "Bash", "shell", ("ls",), extras=("dangerouslyDisableSandbox: true",)
+    )
+    assert (
+        render(plain, "landscape", THEME, "en").tobytes()
+        != render(flagged, "landscape", THEME, "en").tobytes()
+    )
+
+
+def test_the_mock_edit_frame_discloses_replace_all() -> None:
+    model = mock_models("en")["edit"]
+    assert model is not None and model.extras == ("replace_all: true",)

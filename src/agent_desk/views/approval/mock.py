@@ -74,6 +74,7 @@ def _model(
         body=content.body,
         description=content.description,
         target=content.target,
+        extras=content.extras,
     )
 
 
@@ -112,7 +113,12 @@ def mock_models(loc: str | None = None) -> dict[str, ApprovalModel | None]:
             1,
             7,
             "Edit",
-            {"file_path": "src/app/settings.py", "old_string": _EDIT_OLD, "new_string": _EDIT_NEW},
+            {
+                "file_path": "src/app/settings.py",
+                "old_string": _EDIT_OLD,
+                "new_string": _EDIT_NEW,
+                "replace_all": True,
+            },
         ),
         "mcp": _model(3, 3, 3725, "mcp__tracker__create_issue", _MCP_INPUT),
         "always-allow": confirm,
