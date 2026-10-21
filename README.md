@@ -84,3 +84,24 @@ Every way a permission request can end appends one line to `decisions-YYYY-MM.js
 Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `decision` (`allow`, `deny`, `pass`, or `null` when the terminal answered and the log cannot tell which), `by` (`console`, `source`, `terminal`, `system`), `reason` and `latency_ms`. The `reason` is one of `decided`, `deferred`, `terminal`, `abandoned`, `stopped`, `timeout`, `shutdown`, `capacity`, and, for answers that arrived too late or for the wrong request, `late`, `unknown_key` and `key_mismatch`.
 
 The raw tool input is never written: `input_hash` is the first 16 hex characters of the SHA-256 of the canonical input, useful to correlate repeated requests. It is not a secret (a short command can be recovered from it by brute force), which is why the file is private. A write failure is logged once and never changes a decision.
+
+## Previewing views
+
+`agent-desk preview <view> --out <dir>` renders a view's mock frames to PNG files without any device, daemon or agent. The approval view writes twelve frames, six situations in both orientations (480×320 landscape and 320×480 portrait):
+
+```
+agent-desk preview approval --out frames
+```
+
+| Frame | Shows |
+|---|---|
+| `short` | A one-line shell command with its task description |
+| `long` | A 25-line pipeline: wrapping, character breaks for long paths, the "more lines" indicator |
+| `edit` | An `Edit` of a file: path pinned on top, removed and added lines |
+| `mcp` | An MCP tool call with a 15-key JSON input |
+| `always-allow` | The two-step confirmation for a suggested permission rule |
+| `empty` | No pending requests |
+
+After pulling, run `uv sync --reinstall-package agent-desk` if `preview` does not find a view: an editable install records entry points when it is installed.
+
+The frames use mock data. Colors, fonts and spacing come from the theme module, strings from the message catalogs (`AGENT_DESK_LOCALE=pt-BR` or `es` renders the other languages). A command is never shortened: long lines wrap by character and the card says exactly how many lines are hidden. Nothing in a command can hide either: control characters show as `^M`, `^[`, and zero-width, bidi, non-ASCII-space and non-Latin characters (the bundled font has no CJK or emoji glyphs) show as `<U+XXXX>`.

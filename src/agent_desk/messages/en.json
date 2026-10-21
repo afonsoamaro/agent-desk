@@ -29,5 +29,23 @@
   "run.listening": "Listening on {path}",
   "run.stopped": "Stopped.",
   "run.already_running": "Another agent-desk daemon is already running.",
-  "run.unsafe_runtime_dir": "Cannot use {path}: it must be a private directory owned by you."
+  "run.unsafe_runtime_dir": "Cannot use {path}: it must be a private directory owned by you.",
+  "approval.counter": "{index} of {count}",
+  "approval.waiting": "waiting {age}",
+  "approval.overflow": {
+    "one": "▼ {count} more line · press knob to scroll",
+    "other": "▼ {count} more lines · press knob to scroll"
+  },
+  "approval.key.allow": "ALLOW",
+  "approval.key.deny": "DENY",
+  "approval.key.terminal": "TERMINAL",
+  "approval.key.confirm": "CONFIRM",
+  "approval.key.back": "BACK",
+  "approval.knob.next": "next",
+  "approval.confirm.title": "Always allow this rule?",
+  "approval.empty": "No pending requests",
+  "approval.dest.session": "this session",
+  "approval.dest.localSettings": "local settings",
+  "approval.dest.projectSettings": "project settings",
+  "approval.dest.userSettings": "user settings"
 }
