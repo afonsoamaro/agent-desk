@@ -137,6 +137,7 @@ def _clean(model: ApprovalModel, face: ImageFont.FreeTypeFont) -> ApprovalModel:
         description=None if model.description is None else one(model.description),
         target=None if model.target is None else one(model.target),
         body=tuple(one(line) for line in model.body),
+        extras=tuple(one(line) for line in model.extras),
         suggestion=None
         if model.suggestion is None
         else tuple(one(line) for line in model.suggestion),
