@@ -29,11 +29,11 @@ approval = "agent_desk.views.approval:ApprovalView"
 agent-desk = "agent_desk.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.12.10,<0.13"]
+requires = ["uv_build>=0.13.4,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
-required-version = "==0.12.10"
+required-version = "==0.13.4"
 
 [tool.ruff]
 line-length = 100
