@@ -268,3 +268,15 @@ def test_every_input_field_the_card_does_not_show_is_disclosed() -> None:
 def test_the_mock_edit_frame_discloses_replace_all() -> None:
     model = mock_models("en")["edit"]
     assert model is not None and model.extras == ("replace_all: true",)
+
+
+@pytest.mark.parametrize("orientation", list(SIZES))
+def test_hostile_characters_in_option_keys_and_values_are_made_visible(
+    orientation: Orientation,
+) -> None:
+    def model(extra: str) -> ApprovalModel:
+        return ApprovalModel(1, 1, "s", 5, "Bash", "shell", ("ls",), extras=(extra,))
+
+    hostile = render(model("timeout‮: 5\x1b[2J"), orientation, THEME, "en")
+    escaped = render(model("timeout<U+202E>: 5^[[2J"), orientation, THEME, "en")
+    assert hostile.tobytes() == escaped.tobytes()
