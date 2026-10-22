@@ -36,10 +36,17 @@ def test_no_line_is_wider_than_the_frame_and_no_visible_character_is_lost(
     assert _non_space("".join(lines)) == _non_space(text)
 
 
-def test_columns_follow_the_font_advance() -> None:
-    assert columns_for(FONT, 448) == 53
-    assert columns_for(FONT, 288) == 34
-    assert columns_for(FONT, 1) == 1  # never zero
+@pytest.mark.parametrize("width", WIDTHS)
+def test_columns_follow_the_font_advance(width: int) -> None:
+    # The advance is 8.4 px with raqm and 8.0 px without it, so compare against the measured
+    # advance instead of a fixed column count.
+    advance = FONT.getlength("M")
+    columns = columns_for(FONT, width)
+    assert columns * advance <= width < (columns + 1) * advance
+
+
+def test_columns_are_never_zero() -> None:
+    assert columns_for(FONT, 1) == 1
 
 
 def test_a_word_that_fits_moves_whole_to_the_next_line() -> None:
