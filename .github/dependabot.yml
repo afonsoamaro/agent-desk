@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # The workflow pins the third-party action by SHA, and a SHA only moves when a pull
+  # request moves it. That is the case this entry unblocks.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+
+  - package-ecosystem: uv
+    directory: /
+    schedule: { interval: weekly }

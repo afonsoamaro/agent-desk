@@ -9,7 +9,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-00 | Quality baseline: the four checks | done | — |
 | FN-00b | Git repository and GitHub | done | FN-00 |
 | FN-01 | Scaffold: layout, CLI, theme, i18n, telemetry, plugin groups | done | FN-00b |
-| FN-98 | CI running the same four checks | todo | FN-00, FN-00b |
+| FN-98 | CI running the same four checks | planned | FN-00, FN-00b |
 
 ## Prototype Issues (visual skeleton first)
 

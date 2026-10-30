@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # GitHub's own actions stay on a major: GitHub owns the action and the runner.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # A third-party action is pinned by commit SHA with the version in the comment: a tag
+      # can be moved by whoever publishes it, and this job runs with the repository token.
+      # The uv version comes from `required-version` in pyproject.toml (highest match).
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          version-file: pyproject.toml
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+
+      # Fails when uv.lock and pyproject.toml disagree.
+      - run: uv sync --locked
+
+      # The same target that runs locally: lint, typecheck, test and build.
+      - run: make check
