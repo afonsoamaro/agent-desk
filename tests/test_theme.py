@@ -7,7 +7,21 @@ from PIL import Image, ImageDraw, ImageFont
 import agent_desk
 from agent_desk.theme import DARK, LIGHT, Palette, Weight, font_path, get_theme
 
-COLOR_LITERAL = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(")
+# A `#hex` glued to an identifier (`view:usage#a3f9`, an id) is not a color; a color literal
+# starts after a quote, a space, a colon or an operator.
+COLOR_LITERAL = re.compile(r"(?<![A-Za-z0-9_])#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(")
+
+
+@pytest.mark.parametrize(
+    "literal", ['"#fff"', "color: #1a2b3c", "color:#1a2b3c", "x = '#a3f9'", "rgb(1, 2, 3)"]
+)
+def test_the_guard_catches_real_color_literals(literal: str) -> None:
+    assert COLOR_LITERAL.search(literal)
+
+
+@pytest.mark.parametrize("text", ['"view:usage#a3f9"', "id#deadbeef", "item_1#abc"])
+def test_the_guard_ignores_an_id_with_a_hex_suffix(text: str) -> None:
+    assert not COLOR_LITERAL.search(text)
 
 
 def test_theme_is_the_only_module_with_color_literals() -> None:
