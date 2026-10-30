@@ -3,13 +3,11 @@
 from dataclasses import dataclass
 from typing import Literal
 
-Orientation = Literal["landscape", "portrait"]
-BodyKind = Literal["shell", "diff", "text"]
+from agent_desk.views.orientation import SIZES, Orientation
 
-SIZES: dict[Orientation, tuple[int, int]] = {
-    "landscape": (480, 320),
-    "portrait": (320, 480),
-}
+__all__ = ["SIZES", "ApprovalModel", "BodyKind", "Orientation"]
+
+BodyKind = Literal["shell", "diff", "text"]
 
 
 @dataclass(frozen=True, slots=True)
