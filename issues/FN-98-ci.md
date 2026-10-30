@@ -14,11 +14,11 @@ CI runs `make check` on every pull request and push to the default branch: the s
 - `dependabot.yml` for `uv` (pip ecosystem) and `github-actions`, weekly.
 
 ## Acceptance Criteria
-- [ ] Workflow triggers on PR and push to the default branch
-- [ ] The job runs `make check`, not its steps
-- [ ] Third-party actions pinned by SHA with the version in a comment; GitHub's by major
-- [ ] `dependabot.yml` covers both ecosystems
-- [ ] The workflow has run and is green
+- [x] Workflow triggers on PR and push to the default branch
+- [x] The job runs `make check`, not its steps
+- [x] Third-party actions pinned by SHA with the version in a comment; GitHub's by major
+- [x] `dependabot.yml` covers both ecosystems
+- [x] The workflow has run and is green
 
 ## Dependencies
 - FN-00
