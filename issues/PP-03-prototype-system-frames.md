@@ -22,9 +22,9 @@ Frames the engine shows outside any view: during setup, when a device is missing
 - Error id: `view:usage#a3f9`.
 
 ## Acceptance Criteria
-- [ ] Preview command renders every frame above to PNG, both orientations
-- [ ] The missing-device banner composes on top of a PP-01 frame without hiding the command
-- [ ] All strings from the message files
+- [x] Preview command renders every frame above to PNG, both orientations
+- [x] The missing-device banner composes on top of a PP-01 frame without hiding the command
+- [x] All strings from the message files
 
 ## Dependencies
 - PP-01
@@ -46,7 +46,7 @@ Frames the engine shows outside any view: during setup, when a device is missing
 - `src/agent_desk/views/approval/render.py`: `render(model, orientation, theme, loc)` draws the PP-01 frames; `mock.py` has `mock_models()` (the `short` model is the one the banner is composed on); the card is drawn at `(space.sm, content_top, width - space.sm - 1, strip_top - space.sm)`.
 - `src/agent_desk/views/approval/model.py`: `Orientation` and `SIZES` (480x320 and 320x480). A second module now needs them, so they move to a shared module (step 2).
 - `src/agent_desk/core/views.py`: the `View` protocol (`mock_frames() -> dict[str, Image]`) that `preview` calls. `src/agent_desk/cli.py::_preview` resolves the view name through the `agent_desk.views` entry points.
-- `src/agent_desk/i18n.py`: `t(key, loc, **params)`; the three catalogs must keep identical keys and placeholders (a test enforces it). `app.name` and `approval.knob.next` already exist and are reused.
+- `src/agent_desk/i18n.py`: `t(key, loc, **params)`; the three catalogs must keep identical keys and placeholders (a test enforces it). `approval.knob.next` already exists and is reused; `app.name` does **not** exist yet and is added (`agent-desk` in the three catalogs).
 - `tests/test_theme.py` fails if any module except `theme.py` contains a color literal. It covers this issue automatically.
 - Measured on the real PP-01 frames while planning (`short`, `long`, `edit`, both orientations): the ink of the first header row spans y 12 to 25; the header divider is at y 34 (landscape, or portrait without a task) or y 52 (portrait with a task); the command card starts at y 42 or y 60; in portrait the second header row (the task) starts below y 26. So a band covering exactly `y in [space.sm, space.sm + row)` with `row = font_sizes.small + space.xs` (that is y 8 to 25) hides the first header row and nothing else. These numbers are the geometry of the banner.
 
@@ -105,6 +105,7 @@ Frames the engine shows outside any view: during setup, when a device is missing
 | `issues/_index.md` | PP-03 `todo` to `planned` (done by the planner), then `done` after delivery |
 
 Catalog keys (en / pt-BR / es):
+- `app.name`: `agent-desk` / `agent-desk` / `agent-desk`
 - `system.boot.version`: `version {version}` / `versão {version}` / `versión {version}`
 - `system.setup.test.question`: `Is this the screen you want?` / `Esta é a tela que você quer?` / `¿Es esta la pantalla que quieres?`
 - `system.key.yes`: `YES` / `SIM` / `SÍ`; `system.key.no`: `NO` / `NÃO` / `NO`
@@ -169,3 +170,12 @@ Mock data only, in `mock.py`; see above. Names are generic (`usage`, `0.1.0`); n
 
 ## Checkpoint
 - `Checkpoint: nao`. The human gate is step 1 (layout choice), not a contract checkpoint.
+
+---
+
+# Layout decision (step 1 of the order, answered by the owner)
+
+Three variants of the setup test frame and two of the banner were rendered in both orientations. The chosen layouts:
+
+- **Setup test frame, variant A:** the arrow `▲` centered at the top edge, the orientation name directly under it in `body` muted, the question in `hero` bold wrapped to the frame width, and the strip at the bottom (`1 YES` success, `2 NO` destructive, no hint). It is the most legible from a meter and keeps the wording of the issue.
+- **Banner, variant A:** a rounded `warning` bar over exactly the first header row, with dark text (`palette.background`) in bold `small`. High contrast, so it cannot pass for command content. The short-form fallback applies in portrait.

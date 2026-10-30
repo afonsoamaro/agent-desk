@@ -47,5 +47,18 @@
   "approval.dest.session": "this session",
   "approval.dest.localSettings": "local settings",
   "approval.dest.projectSettings": "project settings",
-  "approval.dest.userSettings": "user settings"
+  "approval.dest.userSettings": "user settings",
+  "system.boot.version": "version {version}",
+  "system.setup.test.question": "Is this the screen you want?",
+  "system.key.yes": "YES",
+  "system.key.no": "NO",
+  "system.orientation.landscape": "landscape",
+  "system.orientation.portrait": "portrait",
+  "system.orientation.landscapeFlipped": "landscape (flipped)",
+  "system.orientation.portraitFlipped": "portrait (flipped)",
+  "system.setup.key.prompt": "Press any key on the pad you want to use",
+  "system.banner.padDisconnected": "Pad disconnected · reconnect it anywhere",
+  "system.error.title": "This view failed and was disabled",
+  "system.error.id": "error id {id}",
+  "app.name": "agent-desk"
 }
