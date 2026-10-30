@@ -47,5 +47,18 @@
   "approval.dest.session": "esta sesión",
   "approval.dest.localSettings": "configuración local",
   "approval.dest.projectSettings": "configuración del proyecto",
-  "approval.dest.userSettings": "configuración del usuario"
+  "approval.dest.userSettings": "configuración del usuario",
+  "system.boot.version": "versión {version}",
+  "system.setup.test.question": "¿Es esta la pantalla que quieres?",
+  "system.key.yes": "SÍ",
+  "system.key.no": "NO",
+  "system.orientation.landscape": "horizontal",
+  "system.orientation.portrait": "vertical",
+  "system.orientation.landscapeFlipped": "horizontal (invertida)",
+  "system.orientation.portraitFlipped": "vertical (invertida)",
+  "system.setup.key.prompt": "Pulsa cualquier tecla del pad que quieres usar",
+  "system.banner.padDisconnected": "Pad desconectado · reconéctalo en cualquier puerto",
+  "system.error.title": "Esta vista falló y se desactivó",
+  "system.error.id": "id del error {id}",
+  "app.name": "agent-desk"
 }

@@ -57,12 +57,22 @@ def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
     return parser
 
 
+# Frame sets that belong to the engine, not to a view: previewable, but kept out of the
+# `agent_desk.views` entry points so the host never puts them in the knob navigation.
+_ENGINE_PREVIEWS = {"system": ("agent_desk.views.system", "SystemFrames")}
+
+
 def _preview(view_name: str, out: Path, loc: str, eps: Iterable[EntryPoint] | None) -> int:
+    import importlib
+
     from agent_desk.core.registry import load_group
     from agent_desk.core.views import View
     from agent_desk.i18n import t
 
     factory = load_group("agent_desk.views", eps).get(view_name)
+    if not callable(factory) and view_name in _ENGINE_PREVIEWS:
+        module, attribute = _ENGINE_PREVIEWS[view_name]
+        factory = getattr(importlib.import_module(module), attribute)
     if not callable(factory):
         print(t("preview.unknown_view", loc, view=view_name), file=sys.stderr)
         return 1

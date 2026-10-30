@@ -102,6 +102,22 @@ agent-desk preview approval --out frames
 | `always-allow` | The two-step confirmation for a suggested permission rule |
 | `empty` | No pending requests |
 
+The frames the engine shows outside any view (boot, setup, a view that failed, the missing-pad banner) have their own preview, `system`. It writes twelve frames: boot, setup key prompt, view error and banner in both orientations, and the setup test frame in four (landscape, portrait, and both turned half a revolution, which is how a display mounted upside down shows it):
+
+```
+agent-desk preview system --out frames
+```
+
+| Frame | Shows |
+|---|---|
+| `boot` | The product name and version, shown for under a second at start |
+| `setup-key` | "Press any key on the pad you want to use", above a drawing of the pad |
+| `setup-test-*` | "Is this the screen you want?" in large type, an arrow to the top edge and the orientation name |
+| `banner` | The "pad disconnected" bar composed over an approval frame: it covers only the first header row, so the command stays fully visible |
+| `view-error` | A view that failed and was disabled: its name, a short error id and the knob hint |
+
+`system` is not a view and is not an entry point, so the host never offers it in the knob navigation.
+
 After pulling, run `uv sync --reinstall-package agent-desk` if `preview` does not find a view: an editable install records entry points when it is installed.
 
 The frames use mock data. Colors, fonts and spacing come from the theme module, strings from the message catalogs (`AGENT_DESK_LOCALE=pt-BR` or `es` renders the other languages). A command is never shortened: long lines wrap by character and the card says exactly how many lines are hidden. Nothing in a command can hide either: control characters show as `^M`, `^[`, and zero-width, bidi, non-ASCII-space and non-Latin characters (the bundled font has no CJK or emoji glyphs) show as `<U+XXXX>`.
