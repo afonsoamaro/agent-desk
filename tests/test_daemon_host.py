@@ -1,0 +1,84 @@
+import asyncio
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+from opentelemetry.sdk.trace import TracerProvider
+
+from agent_desk.core.events import Event
+from agent_desk.core.inputs import InputEvent
+from agent_desk.daemon.server import Daemon
+from agent_desk.daemon.transport import WIRE_VERSION, encode_line
+from agent_desk.views.approval.live import ApprovalLiveView
+from tests.daemon_helpers import short_dir
+from tests.host_helpers import FakeDisplay
+
+TS = datetime(2026, 5, 6, tzinfo=UTC).isoformat()
+
+
+def _event() -> Event:
+    return Event(
+        "permission_requested",
+        "claude-code",
+        "s1",
+        "/work/billing-api",
+        TS,
+        request_key="s1:Bash:k1",
+        tool_name="Bash",
+        tool_input={"command": "touch notes.txt"},
+    )
+
+
+def _daemon(base: Path) -> Daemon:
+    return Daemon(
+        base / "run", data_dir=base / "data", env={}, tracer=TracerProvider().get_tracer("test")
+    )
+
+
+def test_the_daemon_runs_a_host_with_the_approval_view() -> None:
+    async def body() -> None:
+        with short_dir() as base:
+            daemon = _daemon(base)
+            assert daemon.host.active_name == "approval" and daemon.host.displays == ()
+            assert isinstance(daemon.host._views["approval"], ApprovalLiveView)
+
+    asyncio.run(body())
+
+
+def test_stopping_the_daemon_stops_the_host() -> None:
+    async def body() -> None:
+        with short_dir() as base:
+            daemon = _daemon(base)
+            await daemon.start()
+            task = daemon._host_task
+            assert task is not None and not task.done()
+            await daemon.stop()
+            assert task.done() and daemon._host_task is None
+
+    asyncio.run(body())
+
+
+def test_a_hook_round_trip_is_answered_from_the_desk() -> None:
+    """The whole path: the hook asks over the socket, the host draws it, a key answers it."""
+
+    async def body() -> None:
+        with short_dir() as base:
+            daemon = _daemon(base)
+            await daemon.start()
+            display = FakeDisplay()
+            daemon.host.attach_display(display)
+            reader, writer = await asyncio.open_unix_connection(daemon.socket_path)
+            writer.write(encode_line({"v": WIRE_VERSION, "event": _event().to_dict()}))
+            await writer.drain()
+            for _ in range(200):  # until the request is on screen
+                await asyncio.sleep(0.01)
+                if len(display.pushes) > 1:
+                    break
+            assert len(display.pushes) > 1
+            daemon.host.input(InputEvent("key1", 0.0))
+            reply = json.loads(await asyncio.wait_for(reader.readline(), 5))
+            assert reply["decision"]["behavior"] == "allow" and reply["decision"]["by"] == "console"
+            writer.close()
+            await daemon.stop()
+
+    asyncio.run(body())

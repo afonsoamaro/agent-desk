@@ -20,6 +20,7 @@ from agent_desk import paths
 from agent_desk.core.events import Decision, Event, EventKind
 from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog
+from agent_desk.daemon.host import ViewHost
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.daemon.transport import (
     WIRE_VERSION,
@@ -29,7 +30,9 @@ from agent_desk.daemon.transport import (
     permission_wait,
     prepare_runtime_dir,
 )
+from agent_desk.i18n import resolve_locale
 from agent_desk.telemetry import setup_telemetry
+from agent_desk.views.approval.live import ApprovalLiveView
 
 SOCKET_NAME = "d.sock"
 REQUEST_LINE_TIMEOUT = 10.0
@@ -119,6 +122,10 @@ class Daemon:
         self.broker.subscribe(self._record_decision_span)
         log = DecisionLog(paths.data_dir(e) if data_dir is None else data_dir)
         self.queue = ApprovalQueue(self.broker, log)
+        # No displays or inputs yet: the pad, the virtual display and the screen drivers attach
+        # themselves to the host as they come.
+        self.host = ViewHost(self.queue, {"approval": ApprovalLiveView()}, loc=resolve_locale(e))
+        self._host_task: asyncio.Task[None] | None = None
         self._server: asyncio.Server | None = None
         self._sock: socket.socket | None = None
         self._socket_ino: int | None = None
@@ -136,6 +143,7 @@ class Daemon:
         self._server = await asyncio.start_unix_server(
             self._handle, sock=self._sock, limit=MAX_LINE_BYTES
         )
+        self._host_task = asyncio.create_task(self.host.run())
 
     async def serve_forever(self) -> None:
         await self._stopped.wait()
@@ -146,6 +154,11 @@ class Daemon:
 
     async def stop(self) -> None:
         self._stopped.set()
+        if self._host_task is not None:
+            self._host_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._host_task
+            self._host_task = None
         self.queue.shutdown()
         if self._server is not None:
             self._server.close()
@@ -219,7 +232,7 @@ class Daemon:
             self.queue.on_stop(event.session_id)
         elif event.kind == "session_ended":
             self.queue.on_session_end(event.session_id)
-        # Other kinds have no queue effect yet (the view host, FN-06, will listen).
+        # Other kinds have no effect yet: no view uses them.
 
     async def _permission(
         self, event: Event, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
