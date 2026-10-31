@@ -17,7 +17,14 @@ from agent_desk.daemon.host import ViewHost
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.theme import get_theme
 from agent_desk.views.approval.live import ApprovalLiveView
-from agent_desk.views.contract import Consumed, LiveView, ViewState, default_bindings
+from agent_desk.views.contract import (
+    Consumed,
+    Decide,
+    Defer,
+    LiveView,
+    ViewState,
+    default_bindings,
+)
 from agent_desk.views.strip import draw_strip
 from agent_desk.views.system.frames import render_error
 from tests.host_helpers import MARKER, FakeDisplay, FakeInput, StubView
@@ -150,6 +157,81 @@ def test_without_a_display_nothing_is_drawn_and_so_no_key_decides(tmp_path: Path
         for key in ("key1", "key2", "key3"):
             rig.input.press(key)
         assert not pending.future.done() and rig.queue.count() == 1
+
+    _run(body)
+
+
+def test_a_key_never_acts_on_a_request_no_display_accepted(tmp_path: Path) -> None:
+    async def body() -> None:
+        rig = Rig(tmp_path)
+        first = rig.add(0, "ls")
+        await _settle()
+        second = rig.add(1, "rm -rf build")  # a different command: a different picture
+        rig.display.fail = True  # the screen stops taking frames
+        rig.queue.on_terminal_event(first.request_key)  # the terminal answered the first one
+        await _settle()
+        shown = len(rig.display.pushes)
+        for key in ("key1", "key2", "key3"):
+            rig.input.press(key)
+        assert not second.future.done() and rig.queue.count() == 1  # never seen, never decided
+        assert len(rig.display.pushes) == shown
+        rig.display.fail = False
+        rig.host.refresh()  # the frame nobody accepted is tried again
+        rig.input.press("key1")
+        assert second.future.result() is not None
+
+    _run(body)
+
+
+def test_a_display_that_never_took_a_frame_means_no_key_decides(tmp_path: Path) -> None:
+    async def body() -> None:
+        rig = Rig(tmp_path, display=False)
+        broken = FakeDisplay(name="broken")
+        broken.fail = True
+        rig.host.attach_display(broken)
+        pending = rig.add()
+        await _settle()
+        for key in ("key1", "key2", "key3"):
+            rig.input.press(key)
+        assert not pending.future.done() and rig.log() == []
+        broken.fail = False
+        rig.host.refresh()
+        rig.input.press("key2")
+        decision = pending.future.result()
+        assert decision is not None and decision.behavior == "deny"
+
+    _run(body)
+
+
+def test_one_display_that_accepts_is_enough_for_a_key_to_decide(tmp_path: Path) -> None:
+    async def body() -> None:
+        rig = Rig(tmp_path)
+        broken = FakeDisplay(name="broken")
+        rig.host.attach_display(broken)
+        broken.fail = True
+        pending = rig.add()
+        await _settle()
+        rig.input.press("key1")
+        assert pending.future.result() is not None
+
+    _run(body)
+
+
+def test_a_decision_naming_a_request_no_display_shows_is_refused(tmp_path: Path) -> None:
+    async def body() -> None:
+        stub = StubView()
+        rig = Rig(tmp_path, {"stub": stub})
+        pending = rig.add()
+        await _settle()
+        stub.key = 1  # this view draws again now that a request is at the cursor
+        rig.host.refresh()
+        for action in (Decide("ghost", "k", "allow"), Defer("ghost")):
+            stub.action = action
+            rig.input.press("key1")
+        assert not pending.future.done() and rig.log() == []
+        stub.action = Decide(pending.id, pending.request_key, "allow")  # the one on screen
+        rig.input.press("key1")
+        assert pending.future.result() is not None
 
     _run(body)
 

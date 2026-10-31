@@ -95,7 +95,7 @@ The engine talks to three kinds of plugin through small contracts, so a new scre
 
 The host draws one frame per display at that display's own size, only when something changed, and sends only the changed box to a display that takes parts. A request that arrives takes the screen and the previous view returns when the queue empties. A view that raises is disabled and replaced by the error frame, and a display that raises is skipped: neither stops the host, and neither answers a request.
 
-A key acts on the request that was **drawn**, not on the one that is current when the key arrives. If the terminal answers that request first, the key is refused as late instead of landing on whatever replaced it. With no display attached nothing is drawn, so no key decides anything.
+A key acts on the request that was **drawn**, not on the one that is current when the key arrives. If the terminal answers that request first, the key is refused as late instead of landing on whatever replaced it. A key only acts on a request a display has actually accepted a frame for: with no display attached, or when every push fails, no key decides anything, and a frame nobody accepted is tried again at the next refresh.
 
 ## Previewing views
 

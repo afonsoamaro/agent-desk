@@ -4,10 +4,12 @@ The host never decides anything. An input becomes a decision only when the activ
 `Decide` for it, and `_execute` is the one place that turns it into a `Decision`. A queue change,
 a tick, a preemption or a display attached can never resolve a request.
 
-A view that raises is disabled for the rest of the run and replaced by the error frame; a display
-that raises is skipped. Neither stops the host, and neither answers a request: the hook falls
-through to the terminal at the wait limit. Logs hold fixed text, the error id and the exception
-class, never an exception message (it can carry a command).
+A decision is only taken for a request that a display has actually accepted. A frame that was
+drawn but never reached a screen (every push failed) shows the user nothing, so a key must not
+act on it. A view that raises is disabled for the rest of the run and replaced by the error frame,
+and a display that raises is skipped. Neither stops the host and neither answers a request: the
+hook falls through to the terminal at the wait limit. Logs hold fixed text, the error id and the
+exception class, never an exception message (it can carry a command).
 """
 
 import asyncio
@@ -65,6 +67,7 @@ class ViewHost:
         self._displays: list[Display] = []
         self._frames: dict[int, Image.Image] = {}  # id(display) -> last frame it accepted
         self._push_failed: set[int] = set()
+        self._presented: dict[int, str | None] = {}  # id(display) -> request its frame shows
         self._last_key: object = _UNSET
         self._scheduled = False
         queue.subscribe_changes(self._on_queue_change)
@@ -101,14 +104,17 @@ class ViewHost:
         """Start feeding a display; it gets a whole frame at once."""
         self.refresh()  # the displays it already feeds are current before another joins
         self._displays.append(display)
-        self._draw(display, self._state())
+        accepted = self._draw(display, self._state())
         self._remember_error_frame()
+        if not accepted:
+            self._last_key = _UNSET  # it showed nothing: try again at the next refresh
 
     def detach_display(self, display: Display) -> None:
         if display in self._displays:
             self._displays.remove(display)
         self._frames.pop(id(display), None)
         self._push_failed.discard(id(display))
+        self._presented.pop(id(display), None)
 
     # --- inputs ----------------------------------------------------------------------------
 
@@ -129,7 +135,9 @@ class ViewHost:
             self._disable(name, "on_input", exc)
             self.refresh()
             return
-        if action is not None:
+        if isinstance(action, Decide | Defer) and action.request_id not in self._on_screen():
+            _log.info("decision refused: no display shows that request")
+        elif action is not None:
             self._execute(action)
         elif event.input == "knob_cw":
             self._switch(1)
@@ -170,9 +178,10 @@ class ViewHost:
         if key == self._last_key:
             return
         self._last_key = key
-        for display in list(self._displays):
-            self._draw(display, state)
+        accepted = [self._draw(display, state) for display in list(self._displays)]
         self._remember_error_frame()
+        if accepted and not any(accepted):
+            self._last_key = _UNSET  # no display took the frame: try it again, do not call it shown
 
     def _remember_error_frame(self) -> None:
         """A view that failed while drawing became the error frame: that is what is shown now."""
@@ -251,28 +260,44 @@ class ViewHost:
 
     # --- drawing ---------------------------------------------------------------------------
 
-    def _draw(self, display: Display, state: ViewState) -> None:
+    def _on_screen(self) -> set[str]:
+        """The requests a display has accepted a frame for: the only ones a key may act on."""
+        return {request for request in self._presented.values() if request is not None}
+
+    def _presented_id(self, state: ViewState) -> str | None:
+        if self._error is not None or self._active is None:
+            return None
+        shown = state.queue.shown
+        return None if shown is None else shown.id
+
+    def _draw(self, display: Display, state: ViewState) -> bool:
+        """Draw one display. True when it now shows this frame (sent, or already showing it)."""
         image = self._compose(display.size, state)
+        presented = self._presented_id(state)  # after composing: a view may have just failed
         previous = self._frames.get(id(display))
         region: Box | None = None
         if previous is not None and previous.size == image.size:
             changed = ImageChops.difference(previous, image).getbbox()
             if changed is None:
-                return  # the same frame: nothing to send
+                self._presented[id(display)] = presented
+                return True  # the same frame: nothing to send, and it is what the display shows
             if display.supports_partial:
                 region = changed
         try:
             display.push(image, region)
         except Exception as exc:
             self._frames.pop(id(display), None)  # whatever is on it is unknown: next push is whole
+            self._presented.pop(id(display), None)
             if id(display) not in self._push_failed:
                 self._push_failed.add(id(display))
                 _log.error(
                     "display %s did not accept a frame: %s", display.name, type(exc).__name__
                 )
-            return
+            return False
         self._push_failed.discard(id(display))
         self._frames[id(display)] = image
+        self._presented[id(display)] = presented
+        return True
 
     def _compose(self, size: tuple[int, int], state: ViewState) -> Image.Image:
         while True:
