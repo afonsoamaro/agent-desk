@@ -16,12 +16,12 @@ Connect the PP-01 frames to the real queue: the view host routes generic inputs 
 - A view raising during render or input is disabled and replaced by the error frame from PP-03.
 
 ## Acceptance Criteria
-- [ ] With a fake input driver and fake display, pressing key1 on a pending request produces an `allow` decision for that request
-- [ ] Preemption and return to the previous view tested
-- [ ] Binding strip text matches the active view in rendered frames (snapshot test)
-- [ ] A failing view is disabled without stopping the host
-- [ ] No re-render when nothing changed (test counts renders)
-- [ ] `make check` green
+- [x] With a fake input driver and fake display, pressing key1 on a pending request produces an `allow` decision for that request
+- [x] Preemption and return to the previous view tested
+- [x] Binding strip text matches the active view in rendered frames (snapshot test)
+- [x] A failing view is disabled without stopping the host
+- [x] No re-render when nothing changed (test counts renders)
+- [x] `make check` green
 
 ## Dependencies
 - FN-05
@@ -175,3 +175,17 @@ None. No config, no persistence. The decision log keeps the format FN-05 gave it
 
 ## Checkpoint
 - `Checkpoint: sim` after step 1 (the view, display and input contracts, shared by FN-07, FN-12, FN-13, FN-14 and FN-16). Run `check` once there, then pause for the owner to review the contract.
+
+
+---
+
+# Delivery notes
+
+What changed against the plan while building it, and why:
+
+- **The error frame covers the screen only when the view that failed was the one on screen.** A view that fails in the background (for example in `wants_focus`) is disabled and logged, but it never replaces the request the user is looking at. The first version covered it; the test `test_a_background_view_that_fails_never_covers_a_request` caught the case.
+- **`ViewHost.bindings()` was added.** The host is where a failing `bindings` is isolated, and a display that shows labels of its own (the virtual display page) needs them.
+- **One definition of the approval strip.** `approval_bindings(...)` in the approval render module is used by `render_frame` and by the live view's `bindings`, so the strip on screen and the strip reported cannot drift apart. The PP-01 and PP-03 frames stay byte for byte identical (24 frames, three languages, both modes, compared against the previous code).
+- **Attaching a display refreshes the existing ones first** and then draws the new one, so it never causes a second render of an unchanged state.
+- **No display, no decision.** A key acts on the request that was drawn, and with no display attached nothing is drawn, so the pad decides nothing. This follows from the safety rule and has its own test.
+- **The knob press scrolls by 5 rows and wraps to the top.** The conflict with the always-allow issue (a press on a request with suggestions) is still open and belongs to that issue's plan.
