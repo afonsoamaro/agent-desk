@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from agent_desk.i18n import t
-from agent_desk.views.approval.model import BodyKind
+from agent_desk.views.approval.model import ApprovalModel, BodyKind
 
 _DESTINATIONS = {
     "session": "approval.dest.session",
@@ -107,6 +107,32 @@ def format_age(seconds: int) -> str:
         return f"{seconds // 60}m"
     hours, minutes = divmod(seconds // 60, 60)
     return f"{hours}h{minutes}m" if minutes else f"{hours}h"
+
+
+def build_model(
+    index: int,
+    count: int,
+    session_label: str,
+    age_seconds: int,
+    tool_name: str,
+    tool_input: Mapping[str, object],
+    scroll: int = 0,
+) -> ApprovalModel:
+    """The model for one request: the raw tool input goes through the real formatter."""
+    content = describe_tool(tool_name, tool_input)
+    return ApprovalModel(
+        index=index,
+        count=count,
+        session_label=session_label,
+        age_seconds=age_seconds,
+        tool_name=tool_name,
+        kind=content.kind,
+        body=content.body,
+        description=content.description,
+        target=content.target,
+        extras=content.extras,
+        scroll=scroll,
+    )
 
 
 def _destination(suggestion: Mapping[str, object], loc: str | None) -> str | None:

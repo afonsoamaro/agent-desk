@@ -1,6 +1,6 @@
 """Mock data for the approval frames. Raw tool inputs go through the real formatter."""
 
-from agent_desk.views.approval.content import describe_tool, format_suggestion
+from agent_desk.views.approval.content import build_model, format_suggestion
 from agent_desk.views.approval.model import ApprovalModel
 
 SESSION = "billing-api"
@@ -63,19 +63,7 @@ SUGGESTION: dict[str, object] = {
 def _model(
     index: int, count: int, age: int, tool: str, tool_input: dict[str, object]
 ) -> ApprovalModel:
-    content = describe_tool(tool, tool_input)
-    return ApprovalModel(
-        index=index,
-        count=count,
-        session_label=SESSION,
-        age_seconds=age,
-        tool_name=tool,
-        kind=content.kind,
-        body=content.body,
-        description=content.description,
-        target=content.target,
-        extras=content.extras,
-    )
+    return build_model(index, count, SESSION, age, tool, tool_input)
 
 
 def mock_models(loc: str | None = None) -> dict[str, ApprovalModel | None]:

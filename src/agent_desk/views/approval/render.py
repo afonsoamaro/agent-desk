@@ -5,7 +5,7 @@ a highlighted card, and the binding strip along the bottom. Portrait cannot fit 
 line, so the task moves to a second row. Every color, size and spacing comes from the theme.
 """
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -13,8 +13,10 @@ from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.approval.content import format_age
 from agent_desk.views.approval.layout import Line, layout_body
-from agent_desk.views.approval.model import SIZES, ApprovalModel, Orientation
+from agent_desk.views.approval.model import ApprovalModel
+from agent_desk.views.contract import Bindings, with_knob_hint
 from agent_desk.views.fonts import font
+from agent_desk.views.orientation import SIZES, Orientation, orientation_of
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
 
@@ -63,30 +65,39 @@ def _lines(model: ApprovalModel, loc: str | None) -> list[Line]:
     return lines
 
 
-def _bindings(model: ApprovalModel | None, loc: str | None) -> tuple[Binding, ...]:
-    if model is None:
-        return ()
-    if model.confirming:
-        return (
-            Binding("1", t("approval.key.confirm", loc), "success"),
-            Binding("2", t("approval.key.back", loc), "muted"),
+def approval_bindings(*, has_request: bool, confirming: bool, loc: str | None) -> Bindings:
+    """The strip of the approval view. The one place it is defined: `render_frame` draws it and
+    the live view reports it, so what is on screen and what the keys do cannot drift apart."""
+    if not has_request:
+        return with_knob_hint((), loc)
+    if confirming:
+        return with_knob_hint(
+            (
+                Binding("1", t("approval.key.confirm", loc), "success"),
+                Binding("2", t("approval.key.back", loc), "muted"),
+            ),
+            loc,
         )
-    return (
-        Binding("1", t("approval.key.allow", loc), "success"),
-        Binding("2", t("approval.key.deny", loc), "destructive"),
-        Binding("3", t("approval.key.terminal", loc), "muted"),
+    return with_knob_hint(
+        (
+            Binding("1", t("approval.key.allow", loc), "success"),
+            Binding("2", t("approval.key.deny", loc), "destructive"),
+            Binding("3", t("approval.key.terminal", loc), "muted"),
+        ),
+        loc,
     )
 
 
 def _draw_header(
     draw: ImageDraw.ImageDraw,
     model: ApprovalModel,
-    orientation: Orientation,
+    size: tuple[int, int],
     theme: Theme,
     loc: str | None,
 ) -> int:
     """Draw the header and its divider; return the y where the content starts."""
-    width = SIZES[orientation][0]
+    width = size[0]
+    orientation = orientation_of(size)
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     bold, regular = font("bold", fonts.small), font("regular", fonts.small)
     row = fonts.small + space.xs
@@ -144,10 +155,22 @@ def _clean(model: ApprovalModel, face: ImageFont.FreeTypeFont) -> ApprovalModel:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class RenderedFrame:
+    image: Image.Image
+    hidden_below: int  # rows of the card that did not fit; 0 when everything is visible
+
+
 def render(
     model: ApprovalModel | None, orientation: Orientation, theme: Theme, loc: str | None = None
 ) -> Image.Image:
-    size = SIZES[orientation]
+    return render_frame(model, SIZES[orientation], theme, loc).image
+
+
+def render_frame(
+    model: ApprovalModel | None, size: tuple[int, int], theme: Theme, loc: str | None = None
+) -> RenderedFrame:
+    """Draw a frame at any display size, and say how much of the card did not fit."""
     width, height = size
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     image = Image.new("RGB", size, palette.background)
@@ -157,8 +180,12 @@ def render(
 
     if model is not None:
         model = _clean(model, regular)
-    hint = f"◀▶ {t('approval.knob.next', loc)}"
-    strip_top = draw_strip(draw, theme, size, _bindings(model, loc), hint, "◀▶")
+    strip = approval_bindings(
+        has_request=model is not None,
+        confirming=model is not None and model.confirming,
+        loc=loc,
+    )
+    strip_top = draw_strip(draw, theme, size, strip.keys, strip.hint, strip.hint_short)
 
     if model is None:
         title = font("regular", fonts.title)
@@ -169,9 +196,9 @@ def render(
             x = (width - title.getlength(text)) / 2
             draw.text((x, y), text, font=title, fill=palette.muted_foreground)
             y += line_height
-        return image
+        return RenderedFrame(image, 0)
 
-    content_top = _draw_header(draw, model, orientation, theme, loc)
+    content_top = _draw_header(draw, model, size, theme, loc)
     # Pillow rectangles include their last pixel, so the right edge is one short of the margin.
     card = (space.sm, content_top, width - space.sm - 1, strip_top - space.sm)
     draw.rounded_rectangle(card, radius=theme.material.radius, fill=palette.muted)
@@ -201,4 +228,4 @@ def render(
     for text in shown.indicator:
         draw.text((x0, y), text, font=regular, fill=palette.warning)
         y += row
-    return image
+    return RenderedFrame(image, shown.hidden_below)

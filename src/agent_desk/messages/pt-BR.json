@@ -60,5 +60,6 @@
   "system.banner.padDisconnected": "Pad desconectado · reconecte em qualquer porta",
   "system.error.title": "Esta visualização falhou e foi desativada",
   "system.error.id": "id do erro {id}",
-  "app.name": "agent-desk"
+  "app.name": "agent-desk",
+  "system.key.cancel": "CANCELAR"
 }

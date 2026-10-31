@@ -60,5 +60,6 @@
   "system.banner.padDisconnected": "Pad desconectado · reconéctalo en cualquier puerto",
   "system.error.title": "Esta vista falló y se desactivó",
   "system.error.id": "id del error {id}",
-  "app.name": "agent-desk"
+  "app.name": "agent-desk",
+  "system.key.cancel": "CANCELAR"
 }

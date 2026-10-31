@@ -1,0 +1,333 @@
+"""The view host: runs the views, routes inputs to the active one, keeps the displays current.
+
+The host never decides anything. An input becomes a decision only when the active view returns a
+`Decide` for it, and `_execute` is the one place that turns it into a `Decision`. A queue change,
+a tick, a preemption or a display attached can never resolve a request.
+
+A decision is only taken for a request that a display has actually accepted. A frame that was
+drawn but never reached a screen (every push failed) shows the user nothing, so a key must not
+act on it. A view that raises is disabled for the rest of the run and replaced by the error frame,
+and a display that raises is skipped. Neither stops the host and neither answers a request: the
+hook falls through to the terminal at the wait limit. Logs hold fixed text, the error id and the
+exception class, never an exception message (it can carry a command).
+"""
+
+import asyncio
+import hashlib
+import logging
+import time
+from collections.abc import Callable, Hashable, Mapping
+
+from PIL import Image, ImageChops
+
+from agent_desk.core.displays import Box, Display
+from agent_desk.core.events import Decision
+from agent_desk.core.inputs import InputEvent
+from agent_desk.daemon.queue import ApprovalQueue
+from agent_desk.theme import Mode, get_theme
+from agent_desk.views.contract import (
+    Action,
+    Bindings,
+    Decide,
+    Defer,
+    LiveView,
+    QueueSnapshot,
+    RequestInfo,
+    Step,
+    ViewState,
+)
+from agent_desk.views.system.frames import render_error
+
+_log = logging.getLogger("agent_desk.host")
+_NS = 1_000_000_000
+_UNSET = object()
+
+
+class ViewHost:
+    def __init__(
+        self,
+        queue: ApprovalQueue,
+        views: Mapping[str, LiveView],
+        *,
+        mode: Mode = "dark",
+        loc: str | None = None,
+        now_ns: Callable[[], int] = time.time_ns,
+    ) -> None:
+        self._queue = queue
+        self._views = dict(views)
+        self._order = list(views)  # the enabled views, in order
+        self._disabled: dict[str, str] = {}  # name -> error id
+        self._theme = get_theme(mode)
+        self._loc = loc
+        self._now_ns = now_ns
+        self._active: str | None = self._order[0] if self._order else None
+        self._error: tuple[str, str] | None = None  # (view name, error id) on screen
+        self._preempted = False
+        self._return_to: str | None = None
+        self._displays: list[Display] = []
+        self._frames: dict[int, Image.Image] = {}  # id(display) -> last frame it accepted
+        self._push_failed: set[int] = set()
+        self._presented: dict[int, str | None] = {}  # id(display) -> request its frame shows
+        self._last_key: object = _UNSET
+        self._scheduled = False
+        queue.subscribe_changes(self._on_queue_change)
+
+    # --- what the host shows ---------------------------------------------------------------
+
+    @property
+    def active_name(self) -> str | None:
+        return self._active
+
+    @property
+    def disabled(self) -> tuple[str, ...]:
+        return tuple(self._disabled)
+
+    @property
+    def displays(self) -> tuple[Display, ...]:
+        return tuple(self._displays)
+
+    def bindings(self) -> Bindings | None:
+        """What the keys do right now, for a display that shows labels of its own."""
+        if self._error is not None or self._active is None:
+            return None
+        name = self._active
+        try:
+            return self._views[name].bindings(self._state())
+        except Exception as exc:
+            self._disable(name, "bindings", exc)
+            self.refresh()
+            return None
+
+    # --- displays --------------------------------------------------------------------------
+
+    def attach_display(self, display: Display) -> None:
+        """Start feeding a display; it gets a whole frame at once."""
+        self.refresh()  # the displays it already feeds are current before another joins
+        self._displays.append(display)
+        accepted = self._draw(display, self._state())
+        self._remember_error_frame()
+        if not accepted:
+            self._last_key = _UNSET  # it showed nothing: try again at the next refresh
+
+    def detach_display(self, display: Display) -> None:
+        if display in self._displays:
+            self._displays.remove(display)
+        self._frames.pop(id(display), None)
+        self._push_failed.discard(id(display))
+        self._presented.pop(id(display), None)
+
+    # --- inputs ----------------------------------------------------------------------------
+
+    def input(self, event: InputEvent) -> None:
+        """Handle one input (this is the `InputSink` a driver delivers to)."""
+        if self._error is not None:
+            # the user could not see the view this would have reached: just dismiss the frame
+            self._error = None
+            self._keep_or_first()
+            self.refresh()
+            return
+        name = self._active
+        if name is None:
+            return
+        try:
+            action = self._views[name].on_input(event.input, self._state())
+        except Exception as exc:
+            self._disable(name, "on_input", exc)
+            self.refresh()
+            return
+        if isinstance(action, Decide | Defer) and action.request_id not in self._on_screen():
+            _log.info("decision refused: no display shows that request")
+        elif action is not None:
+            self._execute(action)
+        elif event.input == "knob_cw":
+            self._switch(1)
+        elif event.input == "knob_ccw":
+            self._switch(-1)
+        self.refresh()
+
+    def _execute(self, action: Action) -> None:
+        """The only place an input becomes a decision, and only through the queue."""
+        if isinstance(action, Decide):
+            self._queue.resolve(
+                action.request_id, Decision(action.request_key, action.behavior, "console")
+            )
+        elif isinstance(action, Defer):
+            self._queue.defer(action.request_id)
+        elif isinstance(action, Step):
+            self._queue.next() if action.delta > 0 else self._queue.previous()
+
+    def _switch(self, delta: int) -> None:
+        if self._active is None or len(self._order) < 2:
+            return
+        index = self._order.index(self._active)
+        self._active = self._order[(index + delta) % len(self._order)]
+        self._preempted, self._return_to = False, None
+
+    def _keep_or_first(self) -> None:
+        if self._active is None or self._active not in self._order:
+            self._active = self._order[0] if self._order else None
+
+    # --- refreshing ------------------------------------------------------------------------
+
+    def refresh(self) -> None:
+        """Draw again if, and only if, what the active view shows has changed."""
+        self._scheduled = False
+        state = self._state()
+        self._apply_focus(state)
+        key = self._frame_key(state)
+        if key == self._last_key:
+            return
+        self._last_key = key
+        accepted = [self._draw(display, state) for display in list(self._displays)]
+        self._remember_error_frame()
+        if accepted and not any(accepted):
+            self._last_key = _UNSET  # no display took the frame: try it again, do not call it shown
+
+    def _remember_error_frame(self) -> None:
+        """A view that failed while drawing became the error frame: that is what is shown now."""
+        if self._error is not None:
+            self._last_key = ("error", self._error[1])
+
+    async def run(self, interval: float = 1.0) -> None:
+        """Refresh every `interval` seconds, so the age on screen advances."""
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                self.refresh()
+            except Exception as exc:
+                _log.error("view host refresh failed: %s", type(exc).__name__)
+
+    def _on_queue_change(self) -> None:
+        if self._scheduled:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return  # no loop: whoever drives the host calls `refresh`
+        self._scheduled = True
+        loop.call_soon(self.refresh)
+
+    def _state(self) -> ViewState:
+        now = self._now_ns()
+        requests = tuple(
+            RequestInfo(
+                p.id,
+                p.request_key,
+                p.session_id,
+                p.event.cwd,
+                p.event.tool_name or "",
+                dict(p.event.tool_input or {}),
+                max(0, (now - p.submitted_ns) // _NS),
+            )
+            for p in self._queue.broker.pending()
+        )
+        return ViewState(QueueSnapshot(requests, self._queue.index()), self._theme, self._loc)
+
+    def _apply_focus(self, state: ViewState) -> None:
+        focus = None
+        for name in list(self._order):
+            try:
+                wants = self._views[name].wants_focus(state)
+            except Exception as exc:
+                self._disable(name, "wants_focus", exc)
+                continue
+            if wants:
+                focus = name
+                break
+        if focus is not None:
+            if self._active != focus:
+                if not self._preempted:
+                    self._return_to, self._preempted = self._active, True
+                self._active, self._error = focus, None
+        elif self._preempted:
+            back, self._return_to, self._preempted = self._return_to, None, False
+            if back is not None and back in self._order:
+                self._active = back
+            else:
+                self._active = self._order[0] if self._order else None
+
+    def _frame_key(self, state: ViewState) -> Hashable:
+        while True:
+            if self._error is not None:
+                return ("error", self._error[1])
+            name = self._active
+            if name is None:
+                return ("none",)
+            try:
+                return (name, self._views[name].state_key(state))
+            except Exception as exc:
+                self._disable(name, "state_key", exc)
+
+    # --- drawing ---------------------------------------------------------------------------
+
+    def _on_screen(self) -> set[str]:
+        """The requests a display has accepted a frame for: the only ones a key may act on."""
+        return {request for request in self._presented.values() if request is not None}
+
+    def _presented_id(self, state: ViewState) -> str | None:
+        if self._error is not None or self._active is None:
+            return None
+        shown = state.queue.shown
+        return None if shown is None else shown.id
+
+    def _draw(self, display: Display, state: ViewState) -> bool:
+        """Draw one display. True when it now shows this frame (sent, or already showing it)."""
+        image = self._compose(display.size, state)
+        presented = self._presented_id(state)  # after composing: a view may have just failed
+        previous = self._frames.get(id(display))
+        region: Box | None = None
+        if previous is not None and previous.size == image.size:
+            changed = ImageChops.difference(previous, image).getbbox()
+            if changed is None:
+                self._presented[id(display)] = presented
+                return True  # the same frame: nothing to send, and it is what the display shows
+            if display.supports_partial:
+                region = changed
+        try:
+            display.push(image, region)
+        except Exception as exc:
+            self._frames.pop(id(display), None)  # whatever is on it is unknown: next push is whole
+            self._presented.pop(id(display), None)
+            if id(display) not in self._push_failed:
+                self._push_failed.add(id(display))
+                _log.error(
+                    "display %s did not accept a frame: %s", display.name, type(exc).__name__
+                )
+            return False
+        self._push_failed.discard(id(display))
+        self._frames[id(display)] = image
+        self._presented[id(display)] = presented
+        return True
+
+    def _compose(self, size: tuple[int, int], state: ViewState) -> Image.Image:
+        while True:
+            if self._error is not None:
+                failed, error_id = self._error
+                return render_error(size, self._theme, self._loc, failed, error_id)
+            name = self._active
+            if name is None:
+                return Image.new("RGB", size, self._theme.palette.background)
+            try:
+                image = self._views[name].render(size, state)
+                if image.size != size:
+                    raise ValueError("frame size")
+                return image if image.mode == "RGB" else image.convert("RGB")
+            except Exception as exc:
+                self._disable(name, "render", exc)
+
+    # --- failures --------------------------------------------------------------------------
+
+    def _disable(self, name: str, method: str, exc: Exception) -> None:
+        """Take a view out for the rest of the run. Only the error frame of the view that was on
+        screen replaces the screen: a view that fails in the background must never cover the
+        request the user is looking at."""
+        digest = hashlib.sha256(f"{name}:{method}:{type(exc).__name__}".encode()).hexdigest()
+        error_id = f"view:{name}#{digest[:4]}"
+        if name in self._order:
+            self._order.remove(name)
+        self._disabled[name] = error_id
+        if self._active == name:
+            self._active = None
+            self._preempted, self._return_to = False, None
+            self._error = (name, error_id)
+        _log.error("view disabled: %s (%s in %s)", error_id, type(exc).__name__, method)

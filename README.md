@@ -85,6 +85,18 @@ Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `de
 
 The raw tool input is never written: `input_hash` is the first 16 hex characters of the SHA-256 of the canonical input, useful to correlate repeated requests. It is not a secret (a short command can be recovered from it by brute force), which is why the file is private. A write failure is logged once and never changes a decision.
 
+## Views, displays and inputs
+
+The engine talks to three kinds of plugin through small contracts, so a new screen or a new pad never touches the queue.
+
+- **A view** (`agent_desk.views.contract.LiveView`) draws a frame for a given size from a read-only snapshot of the queue (`render`), says what each key does (`bindings`), turns an input into an action (`on_input`), says when it must take the screen (`wants_focus`) and summarises what its frame depends on (`state_key`, so the host draws again only when it changes). A view draws its own binding strip from `bindings`, so the strip and the keys cannot disagree. It never touches the queue: it returns an action (`Decide`, `Defer`, `Step` or `Consumed`) and the view host is the only code that turns one into a decision.
+- **A display** (`agent_desk.core.displays.Display`) has a size (already rotated), says whether it takes partial updates, and receives `push(image, region)`: the whole frame and the box that changed.
+- **An input driver** (`agent_desk.core.inputs.InputDriver`) turns a device into the six generic inputs (`key1`, `key2`, `key3`, `knob_press`, `knob_cw`, `knob_ccw`) and hands them to a sink.
+
+The host draws one frame per display at that display's own size, only when something changed, and sends only the changed box to a display that takes parts. A request that arrives takes the screen and the previous view returns when the queue empties. A view that raises is disabled and replaced by the error frame, and a display that raises is skipped: neither stops the host, and neither answers a request.
+
+A key acts on the request that was **drawn**, not on the one that is current when the key arrives. If the terminal answers that request first, the key is refused as late instead of landing on whatever replaced it. A key only acts on a request a display has actually accepted a frame for: with no display attached, or when every push fails, no key decides anything, and a frame nobody accepted is tried again at the next refresh.
+
 ## Previewing views
 
 `agent-desk preview <view> --out <dir>` renders a view's mock frames to PNG files without any device, daemon or agent. The approval view writes twelve frames, six situations in both orientations (480×320 landscape and 320×480 portrait):
