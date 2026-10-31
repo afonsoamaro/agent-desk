@@ -309,3 +309,104 @@ def test_how_a_request_ended_maps_to_the_log_columns(
     outcome: str, released_by: str, expected: tuple[str | None, str, str]
 ) -> None:
     assert _classify(outcome, released_by) == expected
+
+
+def _watch(q: ApprovalQueue) -> list[int]:
+    calls: list[int] = []
+    q.subscribe_changes(lambda: calls.append(q.count()))
+    return calls
+
+
+def test_listeners_are_told_when_a_request_is_added() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        calls = _watch(q)
+        q.add(_event(0))
+        q.add(_event(1))
+        assert calls == [1, 2]  # they see the queue as it is after the change
+
+    _run(body)
+
+
+def test_listeners_are_told_about_every_way_a_request_can_end() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        items = [q.add(_event(n, session=f"s{n}")) for n in range(6)]
+        calls = _watch(q)
+        q.resolve(items[0].id, _decide(items[0].request_key))  # decided
+        q.defer(items[1].id)  # left to the terminal
+        q.on_terminal_event(items[2].request_key)  # answered at the terminal
+        q.release_timeout(items[3].id)  # wait limit
+        q.on_stop("s4")  # session stopped
+        assert calls == [5, 4, 3, 2, 1]
+        q.shutdown()
+        assert calls == [5, 4, 3, 2, 1, 0]
+
+    _run(body)
+
+
+def test_a_request_refused_at_capacity_is_one_notification_not_two() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock, capacity=1)
+        q.add(_event(0))
+        calls = _watch(q)
+        q.add(_event(1))  # completes at once with `pass`; it never joined the queue
+        assert calls == [1]
+
+    _run(body)
+
+
+def test_listeners_are_told_when_the_cursor_moves_and_not_when_it_cannot() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        q.add(_event(0))
+        calls = _watch(q)
+        q.next()
+        q.previous()
+        assert calls == []  # one request: nowhere to go
+        q.add(_event(1))
+        assert calls == [2]
+        q.next()
+        q.previous()
+        assert calls == [2, 2, 2]
+
+    _run(body)
+
+
+def test_refused_answers_change_nothing_and_tell_nobody() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        first = q.add(_event(0))
+        q.add(_event(1))
+        calls = _watch(q)
+        q.resolve("unknown-id", _decide("k"))
+        q.resolve(first.id, _decide("someone-elses-key"))  # key mismatch
+        assert calls == []
+        q.resolve(first.id, _decide(first.request_key))
+        q.resolve(first.id, _decide(first.request_key))  # late: the second changes nothing
+        assert calls == [1]
+
+    _run(body)
+
+
+def test_a_listener_that_raises_does_not_stop_the_others_or_undo_the_answer(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+
+        def boom() -> None:
+            raise RuntimeError("listener bug")
+
+        q.subscribe_changes(boom)
+        calls = _watch(q)
+        pending = q.add(_event(0))
+        assert calls == [1]
+        q.resolve(pending.id, _decide(pending.request_key))
+        assert calls == [1, 0]
+        assert pending.future.result() is not None  # the answer still went through
+        assert [r["decision"] for r in _lines(base)] == ["allow"]  # and was logged
+
+    with caplog.at_level("ERROR", logger="agent_desk.queue"):
+        _run(body)
+    assert "change listener failed" in caplog.text

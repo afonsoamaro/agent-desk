@@ -7,8 +7,13 @@ every way a request can end, by observing the broker (so no path escapes the log
 Like the broker, the queue never decides anything: `resolve` forwards a caller's decision to
 `Broker.decide` unchanged, and every other way out completes the request with no decision.
 Log records are built from a fixed list of fields; the raw tool input is never copied.
+
+Anything that watches the queue (the view host) subscribes with `subscribe_changes` and is told,
+with no arguments, after a request is added, after any request completes, and after the cursor
+moves. It then reads whatever it needs from the queue.
 """
 
+import logging
 import time
 from collections import OrderedDict
 from collections.abc import Callable
@@ -21,6 +26,8 @@ from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog, utc_now
 
 Resolution = Literal["decided", "late", "unknown", "mismatch"]
+
+_log = logging.getLogger("agent_desk.queue")
 
 TOMBSTONES = 1024
 
@@ -79,7 +86,20 @@ class ApprovalQueue:
         self._added: dict[str, float] = {}
         self._seen: OrderedDict[str, _Seen] = OrderedDict()
         self._cursor: str | None = None
+        self._listeners: list[Callable[[], None]] = []
         broker.subscribe(self._on_complete)
+
+    def subscribe_changes(self, callback: Callable[[], None]) -> None:
+        """Be told, in subscription order, whenever what the queue shows may have changed."""
+        self._listeners.append(callback)
+
+    def _changed(self) -> None:
+        for listener in list(self._listeners):
+            try:
+                listener()
+            except Exception:
+                # one broken listener must not skip the others or undo what just happened
+                _log.exception("change listener failed")
 
     # --- adding and resolving -------------------------------------------------------------
 
@@ -87,6 +107,7 @@ class ApprovalQueue:
         pending = self.broker.submit(event)
         if not pending.future.done():
             self._added[pending.id] = self._mono()
+            self._changed()
         return pending
 
     def resolve(self, pending_id: str, decision: Decision) -> Resolution:
@@ -159,6 +180,7 @@ class ApprovalQueue:
             return self.current()
         target = entries[(self.index() - 1 + delta) % len(entries)]
         self._cursor = target.id
+        self._changed()  # with two or more requests the target is never the current one
         return target
 
     # --- logging --------------------------------------------------------------------------
@@ -201,3 +223,4 @@ class ApprovalQueue:
         self._seen[pending.id] = seen
         while len(self._seen) > TOMBSTONES:
             self._seen.popitem(last=False)
+        self._changed()
