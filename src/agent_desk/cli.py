@@ -59,14 +59,17 @@ def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
 
 # Frame sets that belong to the engine, not to a view: previewable, but kept out of the
 # `agent_desk.views` entry points so the host never puts them in the knob navigation.
-_ENGINE_PREVIEWS = {"system": ("agent_desk.views.system", "SystemFrames")}
+_ENGINE_PREVIEWS = {
+    "system": ("agent_desk.views.system", "SystemFrames"),
+    "virtual-display": ("agent_desk.displays.virtual.preview", "VirtualDisplayPreview"),
+}
 
 
 def _preview(view_name: str, out: Path, loc: str, eps: Iterable[EntryPoint] | None) -> int:
     import importlib
 
     from agent_desk.core.registry import load_group
-    from agent_desk.core.views import View
+    from agent_desk.core.views import FilePreviewable, View
     from agent_desk.i18n import t
 
     factory = load_group("agent_desk.views", eps).get(view_name)
@@ -80,9 +83,26 @@ def _preview(view_name: str, out: Path, loc: str, eps: Iterable[EntryPoint] | No
     frames = view.mock_frames()
     out.mkdir(parents=True, exist_ok=True)
     for name, image in frames.items():
-        image.save(out / f"{name}.png")
+        target = _inside(out, f"{name}.png")
+        if target is not None:
+            image.save(target)
     print(t("preview.written", loc, count=len(frames), out=out))
+    if isinstance(view, FilePreviewable):
+        files = view.mock_files()
+        for name, content in files.items():
+            target = _inside(out, name)
+            if target is not None:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+        print(t("preview.writtenFiles", loc, count=len(files), out=out))
     return 0
+
+
+def _inside(out: Path, name: str) -> Path | None:
+    """`out/name`, or None when `name` would land outside `out` (a view can come from a plugin)."""
+    root = out.resolve()
+    target = (root / name).resolve()
+    return target if root in target.parents else None
 
 
 def _run(loc: str) -> int:

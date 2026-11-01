@@ -61,5 +61,22 @@
   "system.error.title": "Esta vista falló y se desactivó",
   "system.error.id": "id del error {id}",
   "app.name": "agent-desk",
-  "system.key.cancel": "CANCELAR"
+  "system.key.cancel": "CANCELAR",
+  "virtual.status.connected": "Conectado",
+  "virtual.status.disconnected": "Desconectado",
+  "virtual.status.readOnly": "Solo lectura: abre esta página con agent-desk open para actuar",
+  "virtual.frame.alt": "Fotograma actual de la pantalla del escritorio",
+  "virtual.pad.label": "Controles",
+  "virtual.knob.label": "Botón giratorio",
+  "virtual.key.aria": "Tecla {number}: {label}",
+  "virtual.knob.ccw": "Botón giratorio, sentido antihorario",
+  "virtual.knob.press": "Botón giratorio, pulsar",
+  "virtual.knob.cw": "Botón giratorio, sentido horario",
+  "virtual.hints.label": "Teclado",
+  "virtual.hints.keys": "1 2 3 ← Enter →",
+  "preview.writtenFiles": {
+    "one": "{count} archivo guardado en {out}.",
+    "other": "{count} archivos guardados en {out}."
+  },
+  "virtual.key.unused": "Tecla {number}: sin uso"
 }

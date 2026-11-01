@@ -23,11 +23,11 @@ The virtual display is the primary display in v1: a local web page that shows ex
 - Read-only variant: buttons visibly disabled with the reason in the status line.
 
 ## Acceptance Criteria
-- [ ] Static page renders the mock frame and the four controls
-- [ ] Layout holds at 320 px, 768 px and 1440 px widths
-- [ ] Light and dark schemes both legible; reduced motion respected
-- [ ] No literal colors outside the custom properties block; all strings from message files
-- [ ] No server, script fetch or action wired
+- [x] Static page renders the mock frame and the four controls
+- [x] Layout holds at 320 px, 768 px and 1440 px widths
+- [x] Light and dark schemes both legible; reduced motion respected
+- [x] No literal colors outside the custom properties block; all strings from message files
+- [x] No server, script fetch or action wired
 
 ## Dependencies
 - PP-01
@@ -157,3 +157,28 @@ Mock data only: the PP-01 `long-landscape` and `long-portrait` frames and the `a
 
 ## Checkpoint
 - `Checkpoint: nao`. The human gate is step 1 (layout choice), not a contract checkpoint.
+
+---
+
+# Layout decision (step 1 of the order, answered by the owner)
+
+Three layouts of the controls were built from the real theme, font and frames and measured in real viewports (320, 768 and 1440 px, light and dark): none scrolled horizontally. The chosen layout is **C**:
+
+- **Wide screens (from 900 px):** two columns. The frame on the left, the controls stacked on the right: the three keys one per row (the digit, then the label of its binding, in a row each) and the knob control (`◀ ● ▶`, with its label under it) below them.
+- **Narrow screens:** a single column: the frame, then the three keys in a row, then the knob control full width with its label under it.
+- Polish carried into the implementation: the status line aligns with the layout and not with the page edge, and the empty space under the layout on a tall window is left alone (the content is not stretched).
+
+
+---
+
+# Delivery notes
+
+What changed against the plan while building it, and why:
+
+- **The browser check found a real accessibility defect, fixed on the page.** In the light scheme the key label `ALLOW` (14 px, the `success` color) on the `muted` button background measured 4.14:1, below the 4.5:1 that WCAG AA asks of small text. The buttons now use the page background (`--bg`) with their border, and the worst measured contrast is 4.74:1. The theme was not touched. The same measurement over the three widths, both schemes and the four pages found no horizontal scroll, the font loaded, the frame not smoothed, every control at least 91 by 56 px, a 3 px focus ring on the enabled pages, no focus on a disabled button, and no transition under reduced motion.
+- **The Chrome DevTools MCP could not start in this session** (its profile was held by another running Chrome), so the checks used a headless system Chrome driven by Playwright with real viewport emulation. A plain `--window-size=320` headless run does not emulate a narrow viewport (the browser keeps a minimum window width), and showed a false horizontal overflow at first; the numbers above come from emulated viewports.
+- **The placeholder `{key}` became `{number}`** in the catalog strings `virtual.key.aria` and `virtual.key.unused`: `t(key, ...)` already has a first parameter called `key`.
+- **Two catalog keys were added that the plan did not list:** `virtual.key.unused` (the accessible name of a key with no binding) and `preview.writtenFiles` (the line `preview` prints for the files it wrote).
+- **Previews now keep their output inside the output folder.** A previewable that writes files (and, with the same rule, frames) can come from a plugin, so a name such as `../x` or an absolute path is skipped instead of written. This was not in the plan.
+- **The preview folder opens straight from disk** (`open page/index.html`): the page, `page.css`, the two frames and the two font files sit together, with no server.
+- **The owner chose layout C** at the gate (frame left, controls right on wide screens), against the recommendation of A. Variant C is what shipped.
