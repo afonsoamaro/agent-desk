@@ -61,5 +61,22 @@
   "system.error.title": "This view failed and was disabled",
   "system.error.id": "error id {id}",
   "app.name": "agent-desk",
-  "system.key.cancel": "CANCEL"
+  "system.key.cancel": "CANCEL",
+  "virtual.status.connected": "Connected",
+  "virtual.status.disconnected": "Disconnected",
+  "virtual.status.readOnly": "Read-only: open this page with agent-desk open to act",
+  "virtual.frame.alt": "Current frame of the desk display",
+  "virtual.pad.label": "Controls",
+  "virtual.knob.label": "Knob",
+  "virtual.key.aria": "Key {number}: {label}",
+  "virtual.knob.ccw": "Knob counter-clockwise",
+  "virtual.knob.press": "Knob press",
+  "virtual.knob.cw": "Knob clockwise",
+  "virtual.hints.label": "Keyboard",
+  "virtual.hints.keys": "1 2 3 ← Enter →",
+  "preview.writtenFiles": {
+    "one": "Wrote {count} file to {out}.",
+    "other": "Wrote {count} files to {out}."
+  },
+  "virtual.key.unused": "Key {number}: not in use"
 }
