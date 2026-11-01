@@ -130,6 +130,15 @@ agent-desk preview system --out frames
 
 `system` is not a view and is not an entry point, so the host never offers it in the knob navigation.
 
+The page that stands in for the pad, the virtual display, has its own preview, `virtual-display`. It writes a small static site you can open straight from the folder: four pages (connected, the same with the portrait frame, read-only, disconnected), one stylesheet, the two frames and the bundled font:
+
+```
+agent-desk preview virtual-display --out page
+open page/index.html
+```
+
+The page is generated from the theme and the message catalogs, so there is no second copy of a color or a string to keep in sync. It has no script yet (the keyboard shortcuts are shown as hints, and the server issue wires them), the stylesheet is a separate file so the server can send a strict Content-Security-Policy, and everything shown on it is HTML-escaped. It follows `prefers-color-scheme` and `prefers-reduced-motion`, scales the frame without smoothing, and works from 320 px wide. In the read-only page and when the daemon is gone every button is really `disabled`.
+
 After pulling, run `uv sync --reinstall-package agent-desk` if `preview` does not find a view: an editable install records entry points when it is installed.
 
 The frames use mock data. Colors, fonts and spacing come from the theme module, strings from the message catalogs (`AGENT_DESK_LOCALE=pt-BR` or `es` renders the other languages). A command is never shortened: long lines wrap by character and the card says exactly how many lines are hidden. Nothing in a command can hide either: control characters show as `^M`, `^[`, and zero-width, bidi, non-ASCII-space and non-Latin characters (the bundled font has no CJK or emoji glyphs) show as `<U+XXXX>`.
