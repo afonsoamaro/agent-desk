@@ -85,6 +85,27 @@ Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `de
 
 The raw tool input is never written: `input_hash` is the first 16 hex characters of the SHA-256 of the canonical input, useful to correlate repeated requests. It is not a secret (a short command can be recovered from it by brute force), which is why the file is private. A write failure is logged once and never changes a decision.
 
+## Virtual display
+
+The daemon serves the console as a web page, so you can approve from a browser while there is no pad or screen. Start the daemon (`agent-desk run`) and open the page:
+
+```
+agent-desk open
+```
+
+The page shows the frame a physical screen would show, three key buttons labelled from the binding strip, a knob control, and the keyboard shortcuts (`1`, `2`, `3`, `←`, `Enter`, `→`). It follows the system color scheme, works from 320 px wide, and reconnects by itself if the daemon restarts, showing "disconnected" meanwhile. The port is 4230, or `AGENT_DESK_WEB_PORT` (1024 to 65535); if it is taken the daemon logs it and runs without the page.
+
+Because this page can approve a command, it is guarded like the pad:
+
+- It listens on `127.0.0.1` only, and the code refuses any other address.
+- Every request must carry `Host: 127.0.0.1:<port>`, so a web page on another name that resolves to your machine gets nothing, not even a 404. A present `Origin` and `Sec-Fetch-Site` must match too.
+- An action also needs the token of this run of the daemon (256 bits, new at every start) in an `X-Agent-Desk-Token` header, and an `Origin`. Anything else is a 403 and is logged by reason only. There are no cookies and no CORS headers, so another origin's page cannot send the token header at all.
+- `agent-desk open` puts the token in the URL fragment, which no server sees. The page keeps it in memory and removes it from the address bar. A tab opened without it is read-only and says so: every button is disabled.
+- A key acts only on a request that some display has accepted a frame for, and the virtual display counts as a display only while a tab is watching. With no tab open, nothing is decided by a stray request.
+- The HTTP reader is strict: it refuses duplicated or folded headers, bare newlines, NUL bytes, absolute-form and dotted paths, and anything over small size limits.
+
+Accepted risks: without the token the page shows the frames, so another process on the machine (or another user of it) that reaches the loopback can read the commands that are waiting; the token lives in the browser's history entry until the daemon restarts, when a new token makes it useless; there is no TLS on the loopback.
+
 ## Views, displays and inputs
 
 The engine talks to three kinds of plugin through small contracts, so a new screen or a new pad never touches the queue.
