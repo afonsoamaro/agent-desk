@@ -20,11 +20,11 @@ Serve the PP-04 page from the daemon so the console works in a browser, with liv
 - Edge: two browser tabs open; both show frames, both can act, first answer wins.
 
 ## Acceptance Criteria
-- [ ] Frames update within 1 s of a queue change (integration test)
-- [ ] Action without token, with a wrong token, or with a foreign `Origin` / `Host` is rejected with 403 (tests for each)
-- [ ] Server refuses to bind to anything but loopback (test)
-- [ ] Read-only mode disables the controls
-- [ ] `make check` green
+- [x] Frames update within 1 s of a queue change (integration test)
+- [x] Action without token, with a wrong token, or with a foreign `Origin` / `Host` is rejected with 403 (tests for each)
+- [x] Server refuses to bind to anything but loopback (test)
+- [x] Read-only mode disables the controls
+- [x] `make check` green
 
 ## Dependencies
 - FN-06
@@ -173,3 +173,24 @@ The session file `web.json` (runtime directory, 0600, removed on stop): `{"port"
 
 ## Checkpoint
 - `Checkpoint: sim` after step 2 (the strict parser, the token, Host and Origin checks, the 403 matrix and the loopback refusal, on a running server). Run `check` once there, then pause for the owner to review the security layer.
+
+
+---
+
+# Delivery notes
+
+What changed against the plan while building it, and why:
+
+- **The three checks and the loopback refusal were reviewed at the checkpoint** (after step 2) before the rest was built; the owner approved the security layer as it stood.
+- **Every defence was proved by mutation, not only by a passing test.** A throwaway runner broke one defence at a time and the tests had to notice: 12 of 12 in the parser, 29 of 29 in the security layer, the server and the display (the three checks, the token comparison, the content type, the loopback address, the connection and stream caps, the font list, the frame query, the detach), 24 of 24 in the page script and 11 of 11 in the daemon wiring. The runner found four weak spots, all fixed: two tests that only compared a status code while two layers overlapped (so each refusal now asserts its reason code too), a missing test for the parser's own head limit, a script test written with a regular expression that could never match, and a default port that no test pinned (it is now asserted to be 4230).
+- **A real bug was found by a test: Python's `$` matches before a final newline.** The session reader validated the token with `^[A-Za-z0-9_-]+$` and `.match`, which accepted a token ending in `\n`. Every anchored pattern in the module now uses `fullmatch` with no anchors. The parser's patterns were not exploitable (a bare newline is refused earlier) but were changed too.
+- **The script's token regular expression had no anchor at its end**, so `#token=abc;def` became the token `abc`. It now needs the value to end at `&` or the end of the fragment. A fragment that is not a clean token leaves the page read-only.
+- **Read-only has one source of truth in the script**: no token means read-only. A second flag was removed because it always moved together with the token and so could not be told apart by any test.
+- **A fresh connection no longer gets the same state twice**: the first tab to watch attaches the display, which pushes a frame, and the stream used to send the connect-time state and then the same sequence number again. It now skips what it already sent.
+- **A "server full" 503 is only sent after the request has been read.** Closing with unread data resets the connection and the client never saw the reply.
+- **A `/favicon.ico` route answers 204** (after the same Host checks), so the browser console shows no error. This route was not in the plan.
+- **The page script is tested for behavior with Node and a small fake DOM** (`tests/js/page_harness.cjs`): the token read and removed from the address bar, the 403 turning the tab read-only, the disconnected state, the shortcuts (no repeat, no modifier, no double send on a focused button) and the state event. The tests skip when Node is not installed. The fake DOM does not dispatch a click on a disabled button, as a browser does not.
+- **`agent-desk open` was checked end to end without opening a real browser**, through the `BROWSER` environment variable that Python's `webbrowser` honors.
+- **A real browser check of the whole flow** (a real daemon, real `agent-desk hook` processes, a real Chrome driven by Playwright, 42 checks): open, connect, the token leaving the address bar, a request shown within seconds, a click and a shortcut answering real hooks, two tabs, TERMINAL leaving a request to the terminal, a tab with no token unable to decide, a page on another origin blocked by the browser, a forged Host and a forged Origin refused with the request still pending afterwards, the daemon stopping and the page showing disconnected, a new token on restart, the page reconnecting by itself and turning read-only when its old token is refused, and no horizontal scroll at 320 and 1440 px in both schemes. The only console error is the expected 403 of that last refusal.
+- **Tests split differently from the plan**: the page and script tests are in `tests/test_web_page.py` and `tests/test_web_page_behavior.py`, and `tests/test_web_open.py` covers the session file and `agent-desk open`.
+- **The daemon takes `web_port`** (0 picks a free port) and every test uses it, so no test ever binds the real port.

@@ -19,7 +19,6 @@ from typing import Literal
 from agent_desk.i18n import DEFAULT_LOCALE, LOCALES, resolve_locale, t
 from agent_desk.theme import Palette, font_path, get_theme
 from agent_desk.views.contract import Bindings
-from agent_desk.views.strip import Binding
 
 # The theme has the font file but no web font-family token yet; this is its single use.
 FONT_FAMILY = '"JetBrains Mono", ui-monospace, monospace'
@@ -58,34 +57,83 @@ def _lang(loc: str | None) -> str:
     return use if use in LOCALES else DEFAULT_LOCALE
 
 
-def _key(binding: Binding | None, slot: int, enabled: bool, loc: str | None) -> str:
-    if binding is None:
-        name = _e(t("virtual.key.unused", loc, number=slot))
+@dataclass(frozen=True, slots=True)
+class KeySlot:
+    """One of the three key buttons: what it says, its tone and what a screen reader hears."""
+
+    number: int
+    key: str
+    label: str
+    tone: str
+    aria: str
+    used: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ControlsState:
+    """The three keys and the knob label. The one description of the controls: the page's HTML is
+    built from it and so is the JSON the event stream sends, so the two cannot disagree."""
+
+    keys: tuple[KeySlot, ...]
+    knob: str
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "keys": [
+                {
+                    "key": slot.key,
+                    "label": slot.label,
+                    "tone": slot.tone,
+                    "aria": slot.aria,
+                    "used": slot.used,
+                }
+                for slot in self.keys
+            ],
+            "knob": self.knob,
+        }
+
+
+def controls_state(bindings: Bindings, loc: str | None = None) -> ControlsState:
+    slots: list[KeySlot] = []
+    for index in range(KEY_SLOTS):
+        number = index + 1
+        if index < len(bindings.keys):
+            binding = bindings.keys[index]
+            tone = binding.tone if binding.tone in _TONES else "muted"
+            aria = t("virtual.key.aria", loc, number=binding.key, label=binding.label)
+            slots.append(KeySlot(number, binding.key, binding.label, tone, aria, True))
+        else:
+            aria = t("virtual.key.unused", loc, number=number)
+            slots.append(KeySlot(number, str(number), "", "muted", aria, False))
+    return ControlsState(tuple(slots), bindings.hint.removeprefix(bindings.hint_short).strip())
+
+
+def _key(slot: KeySlot, enabled: bool) -> str:
+    name, target = _e(slot.aria), f'data-input="key{slot.number}"'
+    if not slot.used:
         return (
-            f'<button type="button" class="key" aria-label="{name}" disabled>'
-            f"<kbd>{slot}</kbd></button>"
+            f'<button type="button" class="key" aria-label="{name}" {target} '
+            f'data-unused="true" disabled><kbd>{slot.number}</kbd><span class="label"></span>'
+            "</button>"
         )
-    tone = binding.tone if binding.tone in _TONES else "muted"
-    name = _e(t("virtual.key.aria", loc, number=binding.key, label=binding.label))
     off = "" if enabled else " disabled"
     return (
-        f'<button type="button" class="key tone-{tone}" aria-label="{name}"{off}>'
-        f'<kbd>{_e(binding.key)}</kbd><span class="label">{_e(binding.label)}</span></button>'
+        f'<button type="button" class="key tone-{slot.tone}" aria-label="{name}" {target}'
+        f'{off}><kbd>{_e(slot.key)}</kbd><span class="label">{_e(slot.label)}</span></button>'
     )
 
 
-def _knob(bindings: Bindings, enabled: bool, loc: str | None) -> str:
+def _knob(label: str, enabled: bool, loc: str | None) -> str:
     off = "" if enabled else " disabled"
-    label = bindings.hint.removeprefix(bindings.hint_short).strip()
-    caption = f'<span class="knob-label">{_e(label)}</span>' if label else ""
+    caption = f'<span class="knob-label">{_e(label)}</span>'
     parts = (
         ("ccw", "◀", "virtual.knob.ccw"),
         ("press", "●", "virtual.knob.press"),
         ("cw", "▶", "virtual.knob.cw"),
     )
     buttons = "".join(
-        f'<button type="button" class="knob-{part}" aria-label="{_e(t(key, loc))}"{off}>'
-        f"{glyph}</button>"
+        f'<button type="button" class="knob-{part}" aria-label="{_e(t(key, loc))}" '
+        f'data-input="knob_{part}"{off}>{glyph}</button>'
         for part, glyph, key in parts
     )
     group = _e(t("virtual.knob.label", loc))
@@ -96,20 +144,37 @@ def _knob(bindings: Bindings, enabled: bool, loc: str | None) -> str:
 
 
 def render_page(
-    bindings: Bindings, state: PageState, *, frame: FrameRef, loc: str | None = None
+    bindings: Bindings,
+    state: PageState,
+    *,
+    frame: FrameRef,
+    loc: str | None = None,
+    live: bool = False,
 ) -> str:
-    """One whole HTML document for the page in `state`, in the language of `loc`."""
+    """One whole HTML document for the page in `state`, in the language of `loc`.
+
+    With `live` the page also loads its script and carries the three status strings as `data-`
+    attributes, so the script holds no string of its own. The static preview has no script."""
     enabled = state.controls_enabled
-    slots = [*bindings.keys[:KEY_SLOTS], *([None] * (KEY_SLOTS - len(bindings.keys)))]
-    keys = "".join(_key(slots[i], i + 1, enabled, loc) for i in range(KEY_SLOTS))
+    controls = controls_state(bindings, loc)
+    keys = "".join(_key(slot, enabled) for slot in controls.keys)
     status_text = _e(t(f"virtual.status.{state.status}", loc))
     reason = ""
-    if state.status == "connected" and state.read_only:
-        reason = f'<span class="reason">{_e(t("virtual.status.readOnly", loc))}</span>'
+    if live or (state.status == "connected" and state.read_only):
+        hidden = "" if state.status == "connected" and state.read_only else " hidden"
+        reason = f'<span class="reason"{hidden}>{_e(t("virtual.status.readOnly", loc))}</span>'
+    status_data = ""
+    script = ""
+    if live:
+        status_data = (
+            f' data-connected="{_e(t("virtual.status.connected", loc))}"'
+            f' data-disconnected="{_e(t("virtual.status.disconnected", loc))}"'
+        )
+        script = '<script src="page.js" defer></script>\n'
     shape = "landscape" if frame.width >= frame.height else "portrait"
     alt = _e(t("virtual.frame.alt", loc))
     pad = _e(t("virtual.pad.label", loc))
-    knob = _knob(bindings, enabled, loc)
+    knob = _knob(controls.knob, enabled, loc)
     hints_label = _e(t("virtual.hints.label", loc))
     hints_keys = _e(t("virtual.hints.keys", loc))
     return (
@@ -120,10 +185,11 @@ def render_page(
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{_e(t('app.name', loc))}</title>\n"
         '<link rel="stylesheet" href="page.css">\n'
+        f"{script}"
         "</head>\n"
         "<body>\n"
         "<main>\n"
-        f'<p class="status" role="status" data-state="{state.status}">'
+        f'<p class="status" role="status" data-state="{state.status}"{status_data}>'
         f'<span class="dot" aria-hidden="true"></span><span>{status_text}</span>{reason}</p>\n'
         '<div class="layout">\n'
         f'<figure class="screen is-{shape}">'

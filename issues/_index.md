@@ -29,7 +29,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-04 | Daemon, socket and hook round trip (security, checkpoint) | done | FN-03 |
 | FN-05 | Approval queue and decision log | done | FN-04 |
 | FN-06 | View host and live approval view | done | FN-05, PP-01, PP-03 |
-| FN-07 | Virtual display server (security, checkpoint) | planned | FN-06, PP-04 |
+| FN-07 | Virtual display server (security, checkpoint) | done | FN-06, PP-04 |
 | FN-08 | Device identity, `devices` and config file | todo | FN-02 |
 | FN-09 | `remap`: pad keys that never reach other apps | todo | FN-02 |
 | FN-10 | `setup`: interactive device selection | todo | FN-08, FN-09, PP-03 |

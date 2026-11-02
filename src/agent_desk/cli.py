@@ -135,6 +135,31 @@ def _run(loc: str) -> int:
     return 0
 
 
+def _open(loc: str) -> int:
+    """Open the virtual display in the browser, with the token of the running daemon.
+
+    The token goes in the URL fragment: no server, log or Referer ever sees it, and the page
+    removes it from the address bar. It is never printed.
+    """
+    import os
+    import webbrowser
+
+    from agent_desk import paths
+    from agent_desk.displays.virtual.session import read_session
+    from agent_desk.i18n import t
+
+    session = read_session(paths.runtime_dir(), os.getuid())
+    if session is None:
+        print(t("open.not_running", loc), file=sys.stderr)
+        return 1
+    url = f"http://127.0.0.1:{session.port}/"
+    if not webbrowser.open(f"{url}#token={session.token}"):
+        print(t("open.failed", loc, url=url), file=sys.stderr)
+        return 1
+    print(t("open.opened", loc, url=url))
+    return 0
+
+
 def _hook(event_name: str) -> int:
     import os
     from datetime import UTC, datetime
@@ -163,6 +188,7 @@ def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None 
     handlers: dict[str, Callable[[], int]] = {
         "preview": lambda: _preview(args.view, args.out, loc, eps),
         "run": lambda: _run(loc),
+        "open": lambda: _open(loc),
     }
     handler = handlers.get(args.command)
     if handler is not None:

@@ -78,5 +78,8 @@
     "one": "{count} archivo guardado en {out}.",
     "other": "{count} archivos guardados en {out}."
   },
-  "virtual.key.unused": "Tecla {number}: sin uso"
+  "virtual.key.unused": "Tecla {number}: sin uso",
+  "open.opened": "Abrí {url} en el navegador.",
+  "open.not_running": "El daemon no está en ejecución, o su archivo de sesión no es de fiar. Inícialo con `agent-desk run`.",
+  "open.failed": "No pude abrir un navegador. Abre {url} tú mismo; sin el token la página queda en solo lectura."
 }

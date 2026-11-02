@@ -78,5 +78,8 @@
     "one": "Wrote {count} file to {out}.",
     "other": "Wrote {count} files to {out}."
   },
-  "virtual.key.unused": "Key {number}: not in use"
+  "virtual.key.unused": "Key {number}: not in use",
+  "open.opened": "Opened {url} in your browser.",
+  "open.not_running": "The daemon is not running, or its session file is not safe to trust. Start it with `agent-desk run`.",
+  "open.failed": "Could not start a browser. Open {url} yourself; without the token the page is read-only."
 }
