@@ -30,11 +30,16 @@ from agent_desk.daemon.transport import (
     permission_wait,
     prepare_runtime_dir,
 )
+from agent_desk.displays.virtual.display import VirtualDisplay
+from agent_desk.displays.virtual.security import new_token
+from agent_desk.displays.virtual.server import VirtualDisplayServer
+from agent_desk.displays.virtual.session import remove_session, write_session
 from agent_desk.i18n import resolve_locale
 from agent_desk.telemetry import setup_telemetry
 from agent_desk.views.approval.live import ApprovalLiveView
 
 SOCKET_NAME = "d.sock"
+DEFAULT_WEB_PORT = 4230
 REQUEST_LINE_TIMEOUT = 10.0
 # Slightly above the adapter's 8 MiB payload cap, to leave room for the envelope.
 MAX_LINE_BYTES = 9 * 1024 * 1024
@@ -53,6 +58,17 @@ def _str(raw: Mapping[str, object], name: str) -> str | None:
 def _opt_str(raw: Mapping[str, object], name: str) -> str | None:
     value = raw.get(name)
     return value if isinstance(value, str) else None
+
+
+def web_port_from(env: Mapping[str, str]) -> int:
+    """`AGENT_DESK_WEB_PORT` (1024 to 65535), else the default. A bad value is logged, not used."""
+    raw = env.get("AGENT_DESK_WEB_PORT")
+    if raw is None:
+        return DEFAULT_WEB_PORT
+    if raw.isascii() and raw.isdigit() and 1024 <= int(raw) <= 65535:
+        return int(raw)
+    _log.warning("AGENT_DESK_WEB_PORT is not a port from 1024 to 65535: using %d", DEFAULT_WEB_PORT)
+    return DEFAULT_WEB_PORT
 
 
 def event_from_wire(line: bytes) -> Event | None:
@@ -112,6 +128,7 @@ class Daemon:
         data_dir: Path | None = None,
         env: Mapping[str, str] | None = None,
         tracer: Tracer | None = None,
+        web_port: int | None = None,
     ) -> None:
         e = os.environ if env is None else env
         self._runtime_dir = runtime_dir
@@ -124,8 +141,12 @@ class Daemon:
         self.queue = ApprovalQueue(self.broker, log)
         # No displays or inputs yet: the pad, the virtual display and the screen drivers attach
         # themselves to the host as they come.
-        self.host = ViewHost(self.queue, {"approval": ApprovalLiveView()}, loc=resolve_locale(e))
+        locale = resolve_locale(e)
+        self.host = ViewHost(self.queue, {"approval": ApprovalLiveView()}, loc=locale)
         self._host_task: asyncio.Task[None] | None = None
+        self._locale = locale
+        self._web_port = web_port_from(e) if web_port is None else web_port
+        self._web: VirtualDisplayServer | None = None
         self._server: asyncio.Server | None = None
         self._sock: socket.socket | None = None
         self._socket_ino: int | None = None
@@ -144,6 +165,27 @@ class Daemon:
             self._handle, sock=self._sock, limit=MAX_LINE_BYTES
         )
         self._host_task = asyncio.create_task(self.host.run())
+        await self._start_web()
+
+    async def _start_web(self) -> None:
+        """Serve the virtual display. Never fatal: a hook round trip does not depend on it."""
+        token = new_token()
+        # The display is attached to the host only while a browser tab is watching.
+        server = VirtualDisplayServer(
+            self.host, VirtualDisplay(self.host), token, port=self._web_port, loc=self._locale
+        )
+        try:
+            await server.start()
+        except OSError:
+            _log.warning("virtual display disabled: port unavailable")
+            return
+        try:
+            write_session(self._runtime_dir, server.port, token, self._uid)
+        except OSError:
+            _log.warning("virtual display disabled: session file not written")
+            await server.stop()
+            return
+        self._web = server
 
     async def serve_forever(self) -> None:
         await self._stopped.wait()
@@ -154,6 +196,10 @@ class Daemon:
 
     async def stop(self) -> None:
         self._stopped.set()
+        if self._web is not None:
+            remove_session(self._runtime_dir)  # first: `agent-desk open` must not find a dead token
+            await self._web.stop()
+            self._web = None
         if self._host_task is not None:
             self._host_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):

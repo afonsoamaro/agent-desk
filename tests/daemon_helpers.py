@@ -68,6 +68,7 @@ class RunningDaemon:
                 data_dir=self.data_dir,
                 env={},
                 tracer=self._tracer,
+                web_port=0,  # never the real port: tests must not collide with a running daemon
             )
             await self.daemon.start()
 

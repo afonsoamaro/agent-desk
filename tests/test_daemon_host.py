@@ -31,7 +31,11 @@ def _event() -> Event:
 
 def _daemon(base: Path) -> Daemon:
     return Daemon(
-        base / "run", data_dir=base / "data", env={}, tracer=TracerProvider().get_tracer("test")
+        base / "run",
+        data_dir=base / "data",
+        env={},
+        tracer=TracerProvider().get_tracer("test"),
+        web_port=0,
     )
 
 
