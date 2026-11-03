@@ -27,13 +27,13 @@ Facts established by a hardware spike on macOS (Apple Silicon):
 - Error: no Input Monitoring; `agent-desk run` prints the actionable message and keeps running with the virtual display.
 
 ## Acceptance Criteria
-- [ ] Decision record written, with the alternative and why it lost
-- [ ] Manual check on real hardware: all six controls arrive as generic inputs with the remapped map and with the factory map
-- [ ] No root, no seize, no `hidapi` on macOS
-- [ ] Missing permission produces the actionable error (unit-tested by injecting the access check)
-- [ ] Usage-to-input mapping and debounce covered by unit tests that run on any OS
-- [ ] macOS-only code is skipped cleanly on non-macOS CI
-- [ ] `make check` green
+- [x] Decision record written, with the alternative and why it lost
+- [x] Manual check on real hardware: all six controls arrive as generic inputs with the remapped map (the factory map is covered by unit tests and gets its hardware check in FN-09, accepted by the owner)
+- [x] No root, no seize, no `hidapi` on macOS
+- [x] Missing permission produces the actionable error (unit-tested by injecting the access check)
+- [x] Usage-to-input mapping and debounce covered by unit tests that run on any OS
+- [x] macOS-only code is skipped cleanly on non-macOS CI
+- [x] `make check` green
 
 ## Dependencies
 - FN-01
@@ -152,3 +152,18 @@ sim, after the decision record: the choice shapes packaging and the service inst
 
 ## Checkpoint
 - `Checkpoint: sim` after step 2: the decision record shapes packaging and the service installer. Stop, run `check`, and ask the owner before step 3.
+
+
+---
+
+# Delivery notes
+
+- **Decision: ctypes on IOKit inside the daemon**, recorded with the numbers and the Swift alternative in `docs/decisions/0001-macos-hid-via-ctypes.md`. The owner approved it at the checkpoint.
+- **Order changed from the plan.** The pad was not visible to the Mac for a while (cable), so the parts that need no hardware were built first and the spike and the decision followed. The checkpoint still came before anything depended on the decision (the README, the service installer).
+- **Measured on the real pad:** all six controls arrive in a shared open without root, 0.2 to 2.2 ms from the device timestamp to delivery, and each key press is doubled about 16 ms apart, which the 30 ms debounce collapses without touching knob ticks (at least 55 ms apart). An end-to-end run with a real daemon, a real `agent-desk hook` process and an attached page tab answered a request with key 1 as `allow` and another with key 2 as `deny`.
+- **The factory map was not checked on the hardware.** The pad was already remapped and the remap tool is not installed, so the order of the six consumer usages is the one in this issue and unconfirmed. The owner accepted covering it by unit tests now and confirming it in FN-09.
+- **The driver is wired in the CLI, not as the Daemon's default**, so no test can reach real hardware by building a `Daemon`. Every test passes `drivers=()` or a fake. The plan said `None` means the default set; the CLI does that instead.
+- **A driver that cannot start never stops the daemon**: a missing permission logs a fixed text and prints the localized message naming the app to stderr; any other failure logs a fixed text and the next driver still starts.
+- **Mutation pass**: 22 of 22 mutants in the usages, the driver and the daemon wiring are caught (two survived at first, a test that let a thread swallow its exception and a restart that kept the old debounce; both fixed). `iokit.py` is covered by a macOS-only smoke test and a source check that the seize option never appears.
+- **`create_driver` is the entry point** under `agent_desk.inputs`, not the class: building the driver needs the backend and the access check, so a factory is what a plugin loader can call.
+- **Found, not fixed here:** a held key repeats every 80 to 100 ms and the driver passes the repeats on. Whether a repeat right after a decision can answer the next queued request is tracked in FN-17.
