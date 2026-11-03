@@ -82,5 +82,20 @@
   "open.opened": "Opened {url} in your browser.",
   "open.not_running": "The daemon is not running, or its session file is not safe to trust. Start it with `agent-desk run`.",
   "open.failed": "Could not start a browser. Open {url} yourself; without the token the page is read-only.",
-  "input.permissionMissing": "The pad cannot be read: {app} has no Input Monitoring permission. Grant it in System Settings > Privacy & Security > Input Monitoring, quit and reopen {app}, then run agent-desk again. The virtual display keeps working meanwhile."
+  "input.permissionMissing": "The pad cannot be read: {app} has no Input Monitoring permission. Grant it in System Settings > Privacy & Security > Input Monitoring, quit and reopen {app}, then run agent-desk again. The virtual display keeps working meanwhile.",
+  "usage.title": "Usage",
+  "usage.period.today": "today",
+  "usage.period.week": "this week",
+  "usage.total.tokens": "tokens",
+  "usage.total.input": "input",
+  "usage.total.output": "output",
+  "usage.total.cache": "cache",
+  "usage.total.sessions": "sessions",
+  "usage.total.cost": "cost",
+  "usage.more": "+{count} more",
+  "usage.updated": "updated {time}",
+  "usage.empty.today": "No sessions yet today",
+  "usage.key.today": "TODAY",
+  "usage.key.week": "WEEK",
+  "usage.key.none": "-"
 }

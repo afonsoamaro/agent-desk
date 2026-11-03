@@ -25,6 +25,7 @@ dev = [
 
 [project.entry-points."agent_desk.views"]
 approval = "agent_desk.views.approval:ApprovalView"
+usage = "agent_desk.views.usage:UsageView"
 
 [project.entry-points."agent_desk.inputs"]
 ch57x = "agent_desk.inputs.ch57x:create_driver"
