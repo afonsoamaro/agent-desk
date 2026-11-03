@@ -9,9 +9,10 @@ import asyncio
 import contextlib
 import sys
 import time
+from collections.abc import Callable
 
 from agent_desk.core.inputs import InputEvent
-from agent_desk.inputs.ch57x.driver import Access, Ch57xDriver, ValueHandler
+from agent_desk.inputs.ch57x.driver import Access, Ch57xDriver, HidBackend, ValueHandler
 
 
 class _Printer:
@@ -27,27 +28,39 @@ class _Printer:
         self._last = now
 
 
+class _RawBackend:
+    """Wraps a backend to print every HID value before the mapping sees it."""
+
+    def __init__(self, inner: HidBackend) -> None:
+        self._inner = inner
+
+    def start(
+        self,
+        on_value: ValueHandler,
+        on_attach: Callable[[], None],
+        on_detach: Callable[[], None],
+    ) -> None:
+        def show(page: int, usage: int, value: int, ts: float) -> None:
+            print(
+                f"raw page=0x{page:02X} usage=0x{usage:02X} value={value} ts={ts:.4f}", flush=True
+            )
+            on_value(page, usage, value, ts)
+
+        self._inner.start(show, on_attach, on_detach)
+
+    def stop(self) -> None:
+        self._inner.stop()
+
+
 async def _main(raw: bool) -> int:
     if sys.platform != "darwin":
         print("this tool reads the pad through IOKit, which only exists on macOS", file=sys.stderr)
         return 1
     from agent_desk.inputs.ch57x.iokit import IOKitBackend, check_listen_access
 
-    backend = IOKitBackend()
+    backend: HidBackend = IOKitBackend()
     if raw:
-        real = backend.start
-
-        def start(on_value: ValueHandler, on_attach, on_detach) -> None:  # type: ignore[no-untyped-def]
-            def show(page: int, usage: int, value: int, ts: float) -> None:
-                print(
-                    f"raw page=0x{page:02X} usage=0x{usage:02X} value={value} ts={ts:.4f}",
-                    flush=True,
-                )
-                on_value(page, usage, value, ts)
-
-            real(show, on_attach, on_detach)
-
-        backend.start = start  # type: ignore[method-assign]
+        backend = _RawBackend(backend)
     access = check_listen_access()
     print(f"input monitoring: {access.value}", flush=True)
     driver = Ch57xDriver(
