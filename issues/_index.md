@@ -19,7 +19,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | PP-02 | Prototype: usage view frames | done | FN-01, PP-01 |
 | PP-03 | Prototype: system frames | done | PP-01 |
 | PP-04 | Prototype: virtual display page | done | PP-01 |
-| PP-05 | Prototype: quota indicator on every frame | todo | PP-01, PP-02, PP-03, PP-04 |
+| PP-05 | Prototype: quota indicator on every frame | planned | PP-01, PP-02, PP-03, PP-04 |
 
 ## Functional Issues
 
@@ -31,10 +31,10 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-05 | Approval queue and decision log | done | FN-04 |
 | FN-06 | View host and live approval view | done | FN-05, PP-01, PP-03 |
 | FN-07 | Virtual display server (security, checkpoint) | done | FN-06, PP-04 |
-| FN-08 | Device identity, `devices` and config file | todo | FN-02 |
+| FN-08 | Device identity, `devices` and config file | planned | FN-02 |
 | FN-09 | `remap`: pad keys that never reach other apps | todo | FN-02 |
 | FN-10 | `setup`: interactive device selection | todo | FN-08, FN-09, PP-03 |
-| FN-11 | `install-hooks` / `uninstall-hooks` (security) | todo | FN-04 |
+| FN-11 | `install-hooks` / `uninstall-hooks` (security) | planned | FN-04 |
 | FN-12 | "Always allow" with two-step confirmation (security) | todo | FN-06 |
 | FN-13 | Usage view from local transcripts | todo | FN-06, PP-02 |
 | FN-14 | Turing 3.5" display driver (experimental on macOS) | todo | FN-06, FN-08 |
