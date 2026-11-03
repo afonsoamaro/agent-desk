@@ -113,9 +113,12 @@ def _run(loc: str) -> int:
     from agent_desk.daemon.server import Daemon
     from agent_desk.daemon.transport import AlreadyRunningError, RuntimeDirError
     from agent_desk.i18n import t
+    from agent_desk.inputs.ch57x import create_driver
 
     async def serve() -> None:
-        daemon = Daemon(paths.runtime_dir(), data_dir=paths.data_dir())
+        # The pad is wired here, not as the Daemon's default, so no test can reach real hardware.
+        drivers = [d for d in (create_driver(),) if d is not None]
+        daemon = Daemon(paths.runtime_dir(), data_dir=paths.data_dir(), drivers=drivers)
         await daemon.start()
         print(t("run.listening", loc, path=daemon.socket_path), file=sys.stderr)
         loop = asyncio.get_running_loop()
