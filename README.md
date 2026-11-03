@@ -144,6 +144,22 @@ agent-desk preview approval --out frames
 | `always-allow` | The two-step confirmation for a suggested permission rule |
 | `empty` | No pending requests |
 
+The usage view (what the agent sessions consumed) writes ten frames, five situations in both orientations. They are drawn from mock data only: the real view reads your local transcripts in a later issue.
+
+```
+agent-desk preview usage --out frames
+```
+
+| Frame | Shows |
+|---|---|
+| `today` | Today's totals (tokens, input, output, cache, sessions) and the projects, no cost because no price is known |
+| `today-cost` | The same with a cost cell |
+| `week` | This week, seven projects: the top five with a bar relative to the largest, then "+2 more" |
+| `week-cost` | The week with a cost cell |
+| `empty` | "No sessions yet today" |
+
+Numbers, money and times follow the active locale (`AGENT_DESK_LOCALE`, or the system's): `12,345` and `$12.34` in English, `12.345` and `US$ 12,34` in Portuguese, `12.345` and `12,34 US$` in Spanish; from a million up they are compact (`4.2M`, `4,2 mi`, `4,2 M`).
+
 The frames the engine shows outside any view (boot, setup, a view that failed, the missing-pad banner) have their own preview, `system`. It writes twelve frames: boot, setup key prompt, view error and banner in both orientations, and the setup test frame in four (landscape, portrait, and both turned half a revolution, which is how a display mounted upside down shows it):
 
 ```

@@ -23,10 +23,10 @@ The usage view is what the display shows when nothing is pending: how much the u
 - One frame with cost hidden (no price table), one with cost shown.
 
 ## Acceptance Criteria
-- [ ] Preview command renders today, week, empty and cost/no-cost frames to PNG, both orientations
-- [ ] Number formatting follows the active locale (`en`, `pt-BR`, `es`)
-- [ ] No literal color, font or spacing outside the theme module
-- [ ] No file reading or real data involved
+- [x] Preview command renders today, week, empty and cost/no-cost frames to PNG, both orientations
+- [x] Number formatting follows the active locale (`en`, `pt-BR`, `es`)
+- [x] No literal color, font or spacing outside the theme module
+- [x] No file reading or real data involved
 
 ## Dependencies
 - FN-01
@@ -169,3 +169,25 @@ Mock data only, in `mock.py`; see Architecture Decisions.
 
 ## Checkpoint
 - `Checkpoint: nao`. The human gate in step 1 is a layout choice, not a contract.
+
+
+---
+
+# Layout decision
+
+Chosen by the owner at the gate: **layout A** (stat cells for the totals, then one row per project with the name on the left, the bar in the middle and the tokens and sessions right-aligned), with one change: **the total tokens also sit in the summary**, as the first cell. The total is input plus output tokens, the same measure as the project rows, so the bars add up to it; cache reads stay in their own cell.
+
+Consequences for the plan: the summary has six cells (tokens, input, output, cache, sessions, cost), laid out as a flow that wraps to a second row when a locale's labels or the money do not fit one row (measured widths, not fixed columns). The labels are short (`tokens`, `in`, `out`, `cache`, `sessions`, `cost`) and the sessions cell shows the count under the word `sessions`, so the plural message becomes a plain label. The column widths of the project rows are measured from the longest string shown, so `880,000` or `880.000` never crowds the bar.
+
+
+---
+
+# Delivery notes
+
+- **Layout A with the total in the summary**, as the owner chose at the gate (see "Layout decision"). The summary is a flow of six cells (tokens, input, output, cache, sessions, cost) measured per locale, so Portuguese and Spanish money and words wrap to a second row instead of clipping.
+- **A real bug found by the bar test**: Pillow rectangles include their last pixel, so the longest bar was 1 px shorter than its track. The bar width is now measured from the drawn track. The same trap the registry already records for margins.
+- **Formatting is a small module of our own, verified against CLDR.** `babel` is a dev-only dependency used by a parity test (`tests/test_usage_numbers.py`): counts, compact values from a million, money and times for the three locales match Babel except for one documented difference, a plain space before AM/PM because CLDR's narrow no-break space has no glyph in the display font. A 999.95 M value carries up to `1B` like CLDR does not (CLDR prints `1000M`), a deliberate improvement noted in the test.
+- **Mutation pass**: 23 of 23 mutants in the formatter and the renderer are caught. Five survived the first time: a mutation that hit a comment instead of the table, a missing test that the drawn text is the sanitized name, the `+N more` line overlapping the update line on short displays (now checked at 25 heights), the zero-session project's name color, and the vertical centring of the empty message.
+- **Top 5 by capacity**: five rows when they fit, fewer on a short display, with the count of everything not shown, and a display too short for any row still renders.
+- **Assumptions left for FN-13 to confirm**: per-project tokens are input plus output (cache reads only in the totals), and the currency is US dollars.
+- **Found while working, written as new issues** (their own PR): the quota percentages the owner wants on every frame, as a prototype (PP-05) and a data-source issue with discovery first (FN-18). The compact form is on every screen, including each approval request, and the usage view gets the complete block.

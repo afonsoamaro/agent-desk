@@ -16,7 +16,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | Issue | Name | Status | Dependencies |
 |-------|------|--------|--------------|
 | PP-01 | Prototype: approval view frames | done | FN-01 |
-| PP-02 | Prototype: usage view frames | planned | FN-01, PP-01 |
+| PP-02 | Prototype: usage view frames | done | FN-01, PP-01 |
 | PP-03 | Prototype: system frames | done | PP-01 |
 | PP-04 | Prototype: virtual display page | done | PP-01 |
 
