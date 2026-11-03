@@ -106,6 +106,15 @@ Because this page can approve a command, it is guarded like the pad:
 
 Accepted risks: without the token the page shows the frames, so another process on the machine (or another user of it) that reaches the loopback can read the commands that are waiting; the token lives in the browser's history entry until the daemon restarts, when a new token makes it useless; there is no TLS on the loopback.
 
+## The pad (CH57x on macOS)
+
+The daemon reads the pad's three keys and knob (VID `1189`, PID `8890`) through IOKit with a shared open: no root, and the pad stays an ordinary keyboard for the rest of the system. The reasoning and the measurements are in `docs/decisions/0001-macos-hid-via-ctypes.md`.
+
+- **Permission.** macOS lets a process read input devices only with Input Monitoring. Grant it to the app that runs `agent-desk run` (your terminal) in System Settings > Privacy & Security > Input Monitoring, then quit and reopen that app. Without it, `agent-desk run` says which app needs it and keeps serving the virtual display.
+- **Remap.** The pad sends keys F13, F19, F20 (keys) and F16, F17, F18 (knob), which no app uses. A pad that was not remapped also types into the focused app, because a shared read cannot stop that. The factory media usages are understood too, so the pad still works before you remap it.
+- **Check it.** `python -m agent_desk.inputs.ch57x` prints each input with its delay from the device; `--raw` also prints every HID value before the mapping.
+- A press that arrives twice within 30 ms (the firmware does this) counts once. A held key repeats, and each repeat is an input.
+
 ## Views, displays and inputs
 
 The engine talks to three kinds of plugin through small contracts, so a new screen or a new pad never touches the queue.

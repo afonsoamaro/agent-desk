@@ -24,7 +24,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 
 | Issue | Name | Status | Dependencies |
 |-------|------|--------|--------------|
-| FN-02 | macOS input driver: CH57x pad in shared mode | planned | FN-01 |
+| FN-02 | macOS input driver: CH57x pad in shared mode | done | FN-01 |
 | FN-03 | Neutral event schema and Claude Code adapter (checkpoint) | done | FN-01 |
 | FN-04 | Daemon, socket and hook round trip (security, checkpoint) | done | FN-03 |
 | FN-05 | Approval queue and decision log | done | FN-04 |
@@ -39,6 +39,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-14 | Turing 3.5" display driver (experimental on macOS) | todo | FN-06, FN-08 |
 | FN-15 | `service`: run at login on macOS | todo | FN-04, FN-02 |
 | FN-16 | Decision sources plugin API (security, checkpoint) | todo | FN-05 |
+| FN-17 | A held key must not answer the next request (security) | todo | FN-06, FN-02 |
 | FN-99 | Finishing and opening the repository (security) | todo | all |
 
 ## First usable milestone

@@ -10,7 +10,8 @@ import json
 import logging
 import os
 import socket
-from collections.abc import Mapping
+import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast, get_args
 
@@ -18,6 +19,7 @@ from opentelemetry.trace import Tracer
 
 from agent_desk import paths
 from agent_desk.core.events import Decision, Event, EventKind
+from agent_desk.core.inputs import InputDriver
 from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog
 from agent_desk.daemon.host import ViewHost
@@ -34,7 +36,8 @@ from agent_desk.displays.virtual.display import VirtualDisplay
 from agent_desk.displays.virtual.security import new_token
 from agent_desk.displays.virtual.server import VirtualDisplayServer
 from agent_desk.displays.virtual.session import remove_session, write_session
-from agent_desk.i18n import resolve_locale
+from agent_desk.i18n import resolve_locale, t
+from agent_desk.inputs.ch57x import InputPermissionError
 from agent_desk.telemetry import setup_telemetry
 from agent_desk.views.approval.live import ApprovalLiveView
 
@@ -129,6 +132,7 @@ class Daemon:
         env: Mapping[str, str] | None = None,
         tracer: Tracer | None = None,
         web_port: int | None = None,
+        drivers: Sequence[InputDriver] = (),
     ) -> None:
         e = os.environ if env is None else env
         self._runtime_dir = runtime_dir
@@ -147,6 +151,7 @@ class Daemon:
         self._locale = locale
         self._web_port = web_port_from(e) if web_port is None else web_port
         self._web: VirtualDisplayServer | None = None
+        self._drivers = tuple(drivers)
         self._server: asyncio.Server | None = None
         self._sock: socket.socket | None = None
         self._socket_ino: int | None = None
@@ -166,6 +171,18 @@ class Daemon:
         )
         self._host_task = asyncio.create_task(self.host.run())
         await self._start_web()
+        self._start_inputs()
+
+    def _start_inputs(self) -> None:
+        """Start the input drivers. Never fatal: the page and the hooks do not depend on a pad."""
+        for driver in self._drivers:
+            try:
+                driver.start(self.host)
+            except InputPermissionError as exc:
+                _log.warning("input driver unavailable: permission")
+                print(t("input.permissionMissing", self._locale, app=exc.app), file=sys.stderr)
+            except Exception:
+                _log.warning("input driver failed to start")
 
     async def _start_web(self) -> None:
         """Serve the virtual display. Never fatal: a hook round trip does not depend on it."""
@@ -196,6 +213,8 @@ class Daemon:
 
     async def stop(self) -> None:
         self._stopped.set()
+        for driver in self._drivers:
+            driver.stop()  # first: a key must not reach a host that is shutting down
         if self._web is not None:
             remove_session(self._runtime_dir)  # first: `agent-desk open` must not find a dead token
             await self._web.stop()

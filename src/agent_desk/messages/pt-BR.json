@@ -81,5 +81,6 @@
   "virtual.key.unused": "Tecla {number}: sem uso",
   "open.opened": "Abri {url} no navegador.",
   "open.not_running": "O daemon não está rodando, ou o arquivo de sessão dele não é confiável. Inicie com `agent-desk run`.",
-  "open.failed": "Não consegui abrir um navegador. Abra {url} você mesmo; sem o token a página fica somente leitura."
+  "open.failed": "Não consegui abrir um navegador. Abra {url} você mesmo; sem o token a página fica somente leitura.",
+  "input.permissionMissing": "Não consigo ler o pad: {app} não tem a permissão de Monitoramento de Entrada. Conceda em Ajustes do Sistema > Privacidade e Segurança > Monitoramento de Entrada, feche e abra o {app} de novo e rode o agent-desk outra vez. O display virtual continua funcionando enquanto isso."
 }
