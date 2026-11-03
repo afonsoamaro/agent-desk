@@ -82,5 +82,20 @@
   "open.opened": "Abrí {url} en el navegador.",
   "open.not_running": "El daemon no está en ejecución, o su archivo de sesión no es de fiar. Inícialo con `agent-desk run`.",
   "open.failed": "No pude abrir un navegador. Abre {url} tú mismo; sin el token la página queda en solo lectura.",
-  "input.permissionMissing": "No se puede leer el pad: {app} no tiene el permiso de Monitorización de entrada. Concédelo en Ajustes del Sistema > Privacidad y seguridad > Monitorización de entrada, cierra y vuelve a abrir {app} y ejecuta agent-desk otra vez. El display virtual sigue funcionando mientras tanto."
+  "input.permissionMissing": "No se puede leer el pad: {app} no tiene el permiso de Monitorización de entrada. Concédelo en Ajustes del Sistema > Privacidad y seguridad > Monitorización de entrada, cierra y vuelve a abrir {app} y ejecuta agent-desk otra vez. El display virtual sigue funcionando mientras tanto.",
+  "usage.title": "Uso",
+  "usage.period.today": "hoy",
+  "usage.period.week": "esta semana",
+  "usage.total.tokens": "tokens",
+  "usage.total.input": "entrada",
+  "usage.total.output": "salida",
+  "usage.total.cache": "caché",
+  "usage.total.sessions": "sesiones",
+  "usage.total.cost": "coste",
+  "usage.more": "+{count} más",
+  "usage.updated": "actualizado {time}",
+  "usage.empty.today": "Aún no hay sesiones hoy",
+  "usage.key.today": "HOY",
+  "usage.key.week": "SEMANA",
+  "usage.key.none": "-"
 }

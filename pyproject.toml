@@ -20,10 +20,12 @@ dev = [
     "pytest==9.1.1",
     "jsonschema==4.26.0",
     "types-jsonschema==4.26.0.20261006",
+    "babel==2.18.0",
 ]
 
 [project.entry-points."agent_desk.views"]
 approval = "agent_desk.views.approval:ApprovalView"
+usage = "agent_desk.views.usage:UsageView"
 
 [project.entry-points."agent_desk.inputs"]
 ch57x = "agent_desk.inputs.ch57x:create_driver"

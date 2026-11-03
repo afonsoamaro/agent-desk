@@ -16,9 +16,10 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | Issue | Name | Status | Dependencies |
 |-------|------|--------|--------------|
 | PP-01 | Prototype: approval view frames | done | FN-01 |
-| PP-02 | Prototype: usage view frames | planned | FN-01, PP-01 |
+| PP-02 | Prototype: usage view frames | done | FN-01, PP-01 |
 | PP-03 | Prototype: system frames | done | PP-01 |
 | PP-04 | Prototype: virtual display page | done | PP-01 |
+| PP-05 | Prototype: quota indicator on every frame | todo | PP-01, PP-02, PP-03, PP-04 |
 
 ## Functional Issues
 
@@ -40,6 +41,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-15 | `service`: run at login on macOS | todo | FN-04, FN-02 |
 | FN-16 | Decision sources plugin API (security, checkpoint) | todo | FN-05 |
 | FN-17 | A held key must not answer the next request (security) | todo | FN-06, FN-02 |
+| FN-18 | Quota percentages: source and live indicator (discovery first) | todo | PP-05, FN-06, FN-16 |
 | FN-99 | Finishing and opening the repository (security) | todo | all |
 
 ## First usable milestone
