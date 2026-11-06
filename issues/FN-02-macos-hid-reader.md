@@ -59,9 +59,9 @@ sim, after the decision record: the choice shapes packaging and the service inst
 - `tests/test_web_page_behavior.py` (`pytestmark = skipif(...)`): the pattern for tests that skip cleanly when a tool is missing.
 
 ## Knowledge Registry
-- Global `macos.md`, `verification.md`: Acesso Total ao Disco / Input Monitoring only valid after quitting the terminal (Cmd+Q) before testing; teste de ausência sem par (every "no event arrives" test needs a paired "event arrives" test).
-- Family `python-runtime.md`: `re.match` with `$` (not used here), and `getlength` is unrelated; nothing else matches. The IOKit-by-ctypes approach is not in the registry, so what the spike validates becomes an entry (see Out of Scope).
-- Files to touch and their reading: `inputs/ch57x/iokit.py` reads global `macos.md`; `daemon/server.py` reads nothing new.
+- Registry (macOS and verification notes): Acesso Total ao Disco / Input Monitoring only valid after quitting the terminal (Cmd+Q) before testing; teste de ausência sem par (every "no event arrives" test needs a paired "event arrives" test).
+- Registry (Python runtime notes): `re.match` with `$` (not used here), and `getlength` is unrelated; nothing else matches. The IOKit-by-ctypes approach is not in the registry, so what the spike validates becomes an entry (see Out of Scope).
+- Files to touch and their reading: `inputs/ch57x/iokit.py` reads the registry's macOS notes; `daemon/server.py` reads nothing new.
 
 ## Architecture Decisions
 - **ctypes on IOKit, in process, wins the decision unless the spike (step 1) disproves it.** A probe on this machine already ran: `IOHIDCheckAccess` and `IOHIDManagerCreate` answer through ctypes from the project's Python 3.14. Reasons: no build step or shipped binary for a stranger who clones the repo, works unchanged from a LaunchAgent (FN-15) because it is the daemon itself that holds the permission, testable through an injected backend. The Swift helper loses on packaging (a toolchain or a signed binary per architecture) and on the permission: the helper, not the daemon, would need Input Monitoring, and a LaunchAgent would have to launch it. The decision record states both and the measured numbers.
@@ -148,7 +148,7 @@ sim, after the decision record: the choice shapes packaging and the service inst
 ## Out of Scope
 - Device identity, the config file, `devices` and `setup` (FN-08, FN-10); `remap` and `ch57x-keyboard-tool` (FN-09); the service installer (FN-15); LED control; any other pad; Linux or Windows drivers.
 - Do not use `hidapi`, do not seize, do not add a Swift target.
-- Do not register registry entries by hand: the finding that ctypes on IOKit works from the daemon, with the measured numbers, becomes a global `macos.md` entry at delivery (it asks the owner first).
+- Do not register registry entries by hand: the finding that ctypes on IOKit works from the daemon, with the measured numbers, becomes a registry entry for macOS at delivery (it asks the owner first).
 
 ## Checkpoint
 - `Checkpoint: sim` after step 2: the decision record shapes packaging and the service installer. Stop, run `check`, and ask the owner before step 3.
