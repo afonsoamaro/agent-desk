@@ -32,17 +32,17 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-06 | View host and live approval view | done | FN-05, PP-01, PP-03 |
 | FN-07 | Virtual display server (security, checkpoint) | done | FN-06, PP-04 |
 | FN-08 | Device identity, `devices` and config file | planned | FN-02 |
-| FN-09 | `remap`: pad keys that never reach other apps | todo | FN-02 |
-| FN-10 | `setup`: interactive device selection | todo | FN-08, FN-09, PP-03 |
+| FN-09 | `remap`: pad keys that never reach other apps | planned | FN-02, FN-08 |
+| FN-10 | `setup`: interactive device selection | planned | FN-08, FN-09, PP-03 |
 | FN-11 | `install-hooks` / `uninstall-hooks` (security) | planned | FN-04 |
-| FN-12 | "Always allow" with two-step confirmation (security) | todo | FN-06 |
-| FN-13 | Usage view from local transcripts | todo | FN-06, PP-02 |
-| FN-14 | Turing 3.5" display driver (experimental on macOS) | todo | FN-06, FN-08 |
-| FN-15 | `service`: run at login on macOS | todo | FN-04, FN-02 |
-| FN-16 | Decision sources plugin API (security, checkpoint) | todo | FN-05 |
-| FN-17 | A held key must not answer the next request (security) | todo | FN-06, FN-02 |
-| FN-18 | Quota percentages: source and live indicator (discovery first) | todo | PP-05, FN-06, FN-16 |
-| FN-99 | Finishing and opening the repository (security) | todo | all |
+| FN-12 | "Always allow" with two-step confirmation (security) | planned | FN-06, FN-17 |
+| FN-13 | Usage view from local transcripts | planned | FN-06, PP-02, FN-08 |
+| FN-14 | Turing 3.5" display driver (experimental on macOS) | planned | FN-06, FN-08, FN-10 |
+| FN-15 | `service`: run at login on macOS | planned | FN-04, FN-02 |
+| FN-16 | Decision sources plugin API (security, checkpoint) | planned | FN-05, FN-08 |
+| FN-17 | A held key must not answer the next request (security) | planned | FN-06, FN-02 |
+| FN-18 | Quota percentages: source and live indicator (discovery first) | planned | PP-05, FN-06, FN-08, FN-13 |
+| FN-99 | Finishing and opening the repository (security) | planned | all |
 
 ## First usable milestone
 
