@@ -79,8 +79,10 @@ A new user should go from "plugged in" to "configured" without knowing any USB i
   ```python
   Rotation = Literal[0, 90, 180, 270]
 
+
   class OpenedDisplay(Display, Protocol):
       def close(self) -> None: ...
+
 
   class DisplayProbe(DeviceLister, Protocol):
       def open(self, identity: Identity, rotation: Rotation) -> OpenedDisplay: ...

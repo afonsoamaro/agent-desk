@@ -69,13 +69,16 @@ Fill the PP-02 frames with real data from the user's local Claude Code session t
   ProviderKind = Literal["usage", "quota"]
   PROVIDER_GROUP = "agent_desk.providers"
 
+
   class DataProvider[T](Protocol):
       """Supplies one kind of data to the views. `read` runs on a worker thread, never on the
       event loop, never twice at once, at most once per the poller's interval. It returns the whole
       current value (not a delta), or None when it has nothing yet. Raising is allowed: the poller
       logs a fixed line and keeps the last value. It must not log content, paths or names."""
+
       def read(self, now: datetime.datetime) -> T | None: ...
       def close(self) -> None: ...
+
 
   type ProviderFactory = Callable[[ProviderKind, Mapping[str, object]], DataProvider[object] | None]
   ```

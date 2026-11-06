@@ -67,7 +67,7 @@ Out of the box the pad sends media keys (previous, play/pause, next, volume, mut
 - **One contract for the CLI and for setup.** `src/agent_desk/remap.py` exposes:
   ```python
   def remap_pad(
-      target: MapName,            # "agent-desk" or "factory"
+      target: MapName,  # "agent-desk" or "factory"
       console: Console,
       deps: RemapDeps,
       loc: str,
