@@ -171,3 +171,16 @@ A throwaway script in the scratchpad built the `Rig` with two queued requests, p
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 3. This changes the host's input contract (an input can now be dropped, and "shown" now means the request and the strip together), which every input driver, every display and FN-12 and FN-16 rely on, and it is a security fix. Stop there, run `check` once, and show the owner the measured constant, the rule in one paragraph and the red-then-green reproduction before the page, the record and the mutation pass.
+
+---
+
+# Execution Notes
+
+## Reproduction
+On the unmodified host, every "never decides" test fails (19 of 19: the repeat inside 150 ms, at every offset and for `key1`, `key2` and `key3`, decides request B, which a display accepted a frame for about a millisecond earlier), and the three twins pass.
+
+## Measured
+Probe run on the real pad, shared and read-only: a tap and a 2 s hold on key 1, a 2 s hold on key 2, a 2 s hold on the knob press, and fast knob turns. Each hold produced exactly one input, so no repeat gap (`D`, `R`) was observed in this run; the FN-02 measurement gave repeats every 80 to 100 ms. The knob's shortest gap was 48 ms, under the 55 ms of the plan, so the knob test uses 48 ms. Rule: `max(0.300, ceil_to_50ms(1.5 * max(D, R)))` with `R` up to 100 ms is the floor, so `QUIET_AFTER_CHANGE = 0.300`. Caveat: `D` was not observed; a first repeat later than 300 ms would not be covered.
+
+## Checkpoint result (after step 3)
+Reproduction red on the old host (19 of 19), green on the new one. `check` green (1168 tests), `mypy --strict --platform linux` clean.
