@@ -1,14 +1,34 @@
 """Fakes for the view host tests: a display, an input driver and a view you can steer."""
 
-from collections.abc import Hashable
+import asyncio
+import json
+import time
+from collections.abc import Awaitable, Callable, Hashable, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 from agent_desk.core.displays import Box
+from agent_desk.core.events import Event
 from agent_desk.core.inputs import GenericInput, InputEvent, InputSink
-from agent_desk.views.contract import Action, BaseLiveView, Bindings, ViewState, default_bindings
+from agent_desk.daemon.broker import Broker, Pending
+from agent_desk.daemon.decision_log import DecisionLog
+from agent_desk.daemon.host import ViewHost
+from agent_desk.daemon.queue import ApprovalQueue
+from agent_desk.views.approval.live import ApprovalLiveView
+from agent_desk.views.contract import (
+    Action,
+    BaseLiveView,
+    Bindings,
+    LiveView,
+    ViewState,
+    default_bindings,
+)
 
 MARKER = "SECRET-CMD-123"
+MOMENT = datetime(2026, 5, 6, 7, 8, 9, 123000, tzinfo=UTC)
+SIZE = (480, 320)
 
 
 class FakeDisplay:
@@ -66,6 +86,7 @@ class StubView(BaseLiveView):
         self.fail_in: set[str] = set()
         self.action: Action | None = None
         self.wrong_size = False
+        self.keys: Bindings | None = None  # overrides `bindings()`
 
     def _maybe(self, where: str) -> None:
         if where in self.fail_in:
@@ -97,4 +118,81 @@ class StubView(BaseLiveView):
 
     def bindings(self, state: ViewState) -> Bindings:
         self._maybe("bindings")
-        return default_bindings(state.loc)
+        return self.keys if self.keys is not None else default_bindings(state.loc)
+
+
+def _event(n: int = 0, command: str = "ls") -> Event:
+    return Event(
+        "permission_requested",
+        "claude-code",
+        f"s{n}",
+        "/work/billing-api",
+        "2026-01-02T03:04:05Z",
+        request_key=f"s{n}:Bash:k{n}",
+        tool_name="Bash",
+        tool_input={"command": command},
+    )
+
+
+class ClockedSink:
+    """Advances the fake clock by one second before each input: `rig.input.press(...)` means a
+    deliberate press, long after the last change on screen."""
+
+    def __init__(self, host: ViewHost, clock: list[float]) -> None:
+        self._host = host
+        self._clock = clock
+
+    def input(self, event: InputEvent) -> None:
+        self._clock[0] += 1.0
+        self._host.input(event)
+
+
+class Rig:
+    """A real broker and queue, a real host, a fake driver and a fake display."""
+
+    def __init__(
+        self,
+        base: Path,
+        views: Mapping[str, LiveView] | None = None,
+        *,
+        display: bool = True,
+    ) -> None:
+        self.base = base
+        self.seconds = [0]  # added to the host's clock, to age the requests
+        self.clock = [100.0]  # the host's monotonic clock
+        self.queue = ApprovalQueue(
+            Broker(), DecisionLog(base / "data", now=lambda: MOMENT), now=lambda: MOMENT
+        )
+        self.host = ViewHost(
+            self.queue,
+            {"approval": ApprovalLiveView()} if views is None else views,
+            loc="en",
+            now_ns=lambda: time.time_ns() + self.seconds[0] * 1_000_000_000,
+            mono=lambda: self.clock[0],
+        )
+        self.input = FakeInput()
+        self.input.start(ClockedSink(self.host, self.clock))
+        self.display = FakeDisplay()
+        if display:
+            self.host.attach_display(self.display)
+
+    def add(self, n: int = 0, command: str = "ls") -> Pending:
+        return self.queue.add(_event(n, command))
+
+    def press(self, input: GenericInput, after: float = 1.0, ts: float = 0.0) -> None:
+        """Deliver an input `after` seconds from now on the host's clock, past the sink."""
+        self.clock[0] += after
+        self.host.input(InputEvent(input, ts))
+
+    def log(self) -> list[dict[str, object]]:
+        path = self.base / "data" / "decisions-2026-05.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+async def _settle() -> None:
+    for _ in range(3):
+        await asyncio.sleep(0)
+
+
+def _run(body: Callable[[], Awaitable[None]]) -> None:
+    asyncio.run(body())

@@ -5,6 +5,7 @@ import pytest
 from opentelemetry.sdk.trace import TracerProvider
 
 from agent_desk.core.inputs import InputSink
+from agent_desk.daemon.host import QUIET_AFTER_CHANGE
 from agent_desk.daemon.server import Daemon
 from agent_desk.displays.virtual.session import read_session
 from agent_desk.inputs.ch57x import InputPermissionError
@@ -56,6 +57,7 @@ def test_a_pad_key_answers_a_request_a_display_is_showing() -> None:
                 await stream.state()
                 reader, writer = await _hook(daemon)
                 await stream.state(timeout=1.0)
+                await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)  # past the quiet window
                 driver.sink.input(InputEvent("key1", 0.0))
                 body = (await _reply(reader))["decision"]
                 assert isinstance(body, dict) and body["behavior"] == "allow"

@@ -10,6 +10,12 @@ act on it. A view that raises is disabled for the rest of the run and replaced b
 and a display that raises is skipped. Neither stops the host and neither answers a request: the
 hook falls through to the terminal at the wait limit. Logs hold fixed text, the error id and the
 exception class, never an exception message (it can carry a command).
+
+A key also never acts on a screen that appeared a moment ago. What a key would act on is the pair
+(request on screen, keys on the strip), recorded per display when it accepts a frame. When that
+pair changes, the keys and the knob press are dropped until the user has been quiet for
+`QUIET_AFTER_CHANGE`; a dropped input restarts the window, so a held key counts once. Knob
+rotation is never dropped. See docs/decisions/0002-quiet-after-screen-change.md.
 """
 
 import asyncio
@@ -22,7 +28,7 @@ from PIL import Image, ImageChops
 
 from agent_desk.core.displays import Box, Display
 from agent_desk.core.events import Decision
-from agent_desk.core.inputs import InputEvent
+from agent_desk.core.inputs import GenericInput, InputEvent
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.theme import Mode, get_theme
 from agent_desk.views.contract import (
@@ -36,11 +42,18 @@ from agent_desk.views.contract import (
     Step,
     ViewState,
 )
+from agent_desk.views.strip import Binding
 from agent_desk.views.system.frames import render_error
 
 _log = logging.getLogger("agent_desk.host")
 _NS = 1_000_000_000
 _UNSET = object()
+
+# How long the user must be quiet after the screen changed before a key may act (measured, see the
+# decision record: no repeat was seen on the pad, so this is the floor of the rule).
+QUIET_AFTER_CHANGE = 0.300
+_GUARDED: frozenset[GenericInput] = frozenset({"key1", "key2", "key3", "knob_press"})
+Shown = tuple[str, tuple[Binding, ...]]  # (request id on screen, keys on the strip)
 
 
 class ViewHost:
@@ -52,6 +65,7 @@ class ViewHost:
         mode: Mode = "dark",
         loc: str | None = None,
         now_ns: Callable[[], int] = time.time_ns,
+        mono: Callable[[], float] = time.monotonic,
     ) -> None:
         self._queue = queue
         self._views = dict(views)
@@ -60,6 +74,8 @@ class ViewHost:
         self._theme = get_theme(mode)
         self._loc = loc
         self._now_ns = now_ns
+        self._mono = mono
+        self._quiet_from: float | None = None  # when the screen last changed or a key was dropped
         self._active: str | None = self._order[0] if self._order else None
         self._error: tuple[str, str] | None = None  # (view name, error id) on screen
         self._preempted = False
@@ -67,7 +83,7 @@ class ViewHost:
         self._displays: list[Display] = []
         self._frames: dict[int, Image.Image] = {}  # id(display) -> last frame it accepted
         self._push_failed: set[int] = set()
-        self._presented: dict[int, str | None] = {}  # id(display) -> request its frame shows
+        self._presented: dict[int, Shown | None] = {}  # id(display) -> what its frame shows
         self._last_key: object = _UNSET
         self._scheduled = False
         queue.subscribe_changes(self._on_queue_change)
@@ -120,6 +136,10 @@ class ViewHost:
 
     def input(self, event: InputEvent) -> None:
         """Handle one input (this is the `InputSink` a driver delivers to)."""
+        if event.input in _GUARDED and self._settling():
+            self._quiet_from = self._mono()  # a held key keeps the window closed
+            _log.debug("input dropped: the screen changed a moment ago")
+            return
         if self._error is not None:
             # the user could not see the view this would have reached: just dismiss the frame
             self._error = None
@@ -144,6 +164,9 @@ class ViewHost:
         elif event.input == "knob_ccw":
             self._switch(-1)
         self.refresh()
+
+    def _settling(self) -> bool:
+        return self._quiet_from is not None and self._mono() - self._quiet_from < QUIET_AFTER_CHANGE
 
     def _execute(self, action: Action) -> None:
         """The only place an input becomes a decision, and only through the queue."""
@@ -262,7 +285,23 @@ class ViewHost:
 
     def _on_screen(self) -> set[str]:
         """The requests a display has accepted a frame for: the only ones a key may act on."""
-        return {request for request in self._presented.values() if request is not None}
+        return {shown[0] for shown in self._presented.values() if shown is not None}
+
+    def _keys(self, state: ViewState) -> tuple[Binding, ...] | None:
+        if self._error is not None or self._active is None:
+            return None
+        name = self._active
+        try:
+            return self._views[name].bindings(state).keys
+        except Exception as exc:
+            self._disable(name, "bindings", exc)
+            return None
+
+    def _mark(self, display: Display, shown: Shown | None) -> None:
+        """Record what a display now shows; a change starts the quiet window."""
+        if shown is not None and self._presented.get(id(display)) != shown:
+            self._quiet_from = self._mono()
+        self._presented[id(display)] = shown
 
     def _presented_id(self, state: ViewState) -> str | None:
         if self._error is not None or self._active is None:
@@ -272,14 +311,16 @@ class ViewHost:
 
     def _draw(self, display: Display, state: ViewState) -> bool:
         """Draw one display. True when it now shows this frame (sent, or already showing it)."""
+        keys = self._keys(state)  # before composing: a view failing here draws as the error frame
         image = self._compose(display.size, state)
-        presented = self._presented_id(state)  # after composing: a view may have just failed
+        request = self._presented_id(state)  # after composing: a view may have just failed
+        presented = None if request is None or keys is None else (request, keys)
         previous = self._frames.get(id(display))
         region: Box | None = None
         if previous is not None and previous.size == image.size:
             changed = ImageChops.difference(previous, image).getbbox()
             if changed is None:
-                self._presented[id(display)] = presented
+                self._mark(display, presented)
                 return True  # the same frame: nothing to send, and it is what the display shows
             if display.supports_partial:
                 region = changed
@@ -296,7 +337,7 @@ class ViewHost:
             return False
         self._push_failed.discard(id(display))
         self._frames[id(display)] = image
-        self._presented[id(display)] = presented
+        self._mark(display, presented)
         return True
 
     def _compose(self, size: tuple[int, int], state: ViewState) -> Image.Image:

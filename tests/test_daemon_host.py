@@ -3,10 +3,12 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from opentelemetry.sdk.trace import TracerProvider
 
 from agent_desk.core.events import Event
 from agent_desk.core.inputs import InputEvent
+from agent_desk.daemon.host import QUIET_AFTER_CHANGE
 from agent_desk.daemon.server import Daemon
 from agent_desk.daemon.transport import WIRE_VERSION, encode_line
 from agent_desk.views.approval.live import ApprovalLiveView
@@ -79,10 +81,50 @@ def test_a_hook_round_trip_is_answered_from_the_desk() -> None:
                 if len(display.pushes) > 1:
                     break
             assert len(display.pushes) > 1
+            await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)  # past the quiet window
             daemon.host.input(InputEvent("key1", 0.0))
             reply = json.loads(await asyncio.wait_for(reader.readline(), 5))
             assert reply["decision"]["behavior"] == "allow" and reply["decision"]["by"] == "console"
             writer.close()
+            await daemon.stop()
+
+    asyncio.run(body())
+
+
+def test_the_daemon_host_drops_a_repeat_right_after_a_decision() -> None:
+    """Pins that the production window is wired: no seam can turn it off."""
+
+    async def body() -> None:
+        with short_dir() as base:
+            daemon = _daemon(base)
+            await daemon.start()
+            display = FakeDisplay()
+            daemon.host.attach_display(display)
+            first = await asyncio.open_unix_connection(daemon.socket_path)
+            second = await asyncio.open_unix_connection(daemon.socket_path)
+            for _, writer in (first, second):
+                writer.write(encode_line({"v": WIRE_VERSION, "event": _event().to_dict()}))
+                await writer.drain()
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if daemon.queue.count() == 2 and len(display.pushes) > 1:
+                    break
+            await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)
+            daemon.host.input(InputEvent("key1", 0.0))
+            reply = json.loads(await asyncio.wait_for(first[0].readline(), 5))
+            assert reply["decision"]["behavior"] == "allow"
+            daemon.host.input(InputEvent("key1", 0.0))  # the repeat
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(second[0].readline(), 0.3)
+            daemon.host.input(
+                InputEvent("key1", 0.0)
+            )  # still inside the window: the drop restarted it
+            await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)
+            daemon.host.input(InputEvent("key1", 0.0))
+            reply = json.loads(await asyncio.wait_for(second[0].readline(), 5))
+            assert reply["decision"]["behavior"] == "allow"
+            for _, writer in (first, second):
+                writer.close()
             await daemon.stop()
 
     asyncio.run(body())
