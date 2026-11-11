@@ -2,9 +2,10 @@
 
 A hook that points at the tool decides what runs before every tool call, and a `PermissionRequest`
 hook can approve commands. So the path written into another program's configuration is the
-absolute path of a real file, and neither that file nor the directory it sits in may be writable
-by group or others, or owned by anybody but the user (or root): a replaced binary there would
-approve everything.
+absolute path of a real file, and neither that file nor any directory above it may be writable
+by group or others, or owned by anybody but the user (or root): a replaced binary there, or a
+renamed folder on the way to it, would approve everything. A sticky directory owned by root
+(`/tmp`) is the one exception, because others cannot rename or remove what is not theirs in it.
 """
 
 import os
@@ -40,8 +41,9 @@ def installed_command(argv0: str, which: Callable[[str], str | None]) -> Path | 
 
 
 def check_not_replaceable(path: Path, *, uid: int | None = None) -> None:
-    """Raise `UnsafeExecutable` unless the file and its directory are the user's (or root's)
-    and closed to group and others. A link is followed: the real file is checked too."""
+    """Raise `UnsafeExecutable` unless the file and every directory above it are the user's (or
+    root's) and closed to group and others. A link is followed: the real file's chain is checked
+    too."""
     me = os.getuid() if uid is None else uid
     seen: set[Path] = set()
     for candidate in (path, Path(os.path.realpath(path))):
@@ -50,7 +52,6 @@ def check_not_replaceable(path: Path, *, uid: int | None = None) -> None:
         seen.add(candidate)
         try:
             info = candidate.stat()
-            parent = candidate.parent.stat()
         except OSError:
             raise UnsafeExecutable(candidate, "missing") from None
         if not stat.S_ISREG(info.st_mode):
@@ -59,7 +60,13 @@ def check_not_replaceable(path: Path, *, uid: int | None = None) -> None:
             raise UnsafeExecutable(candidate, "writable")
         if info.st_uid not in (me, 0):
             raise UnsafeExecutable(candidate, "owner")
-        if parent.st_mode & _OTHERS:
-            raise UnsafeExecutable(candidate.parent, "parent_writable")
-        if parent.st_uid not in (me, 0):
-            raise UnsafeExecutable(candidate.parent, "parent_owner")
+        for directory in candidate.parents:
+            try:
+                above = directory.stat()
+            except OSError:
+                raise UnsafeExecutable(directory, "missing") from None
+            if above.st_uid not in (me, 0):
+                raise UnsafeExecutable(directory, "parent_owner")
+            sticky_root = above.st_mode & stat.S_ISVTX and above.st_uid == 0
+            if above.st_mode & _OTHERS and not sticky_root:
+                raise UnsafeExecutable(directory, "parent_writable")

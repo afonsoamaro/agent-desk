@@ -5,6 +5,7 @@ import re
 import shutil
 import stat
 import sys
+import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 
 from agent_desk import install_hooks as ih
 from agent_desk.cli import main
+from agent_desk.executable import check_not_replaceable
 from agent_desk.i18n import LOCALES
 
 FIXTURES = Path(__file__).parent / "fixtures" / "claude_settings"
@@ -452,6 +454,39 @@ def test_an_executable_in_a_writable_directory_is_refused(rig: Rig) -> None:
     code, _, err, _ = rig.run("--dry-run")
     assert code == 1 and "the folder" in err
     rig.exe.parent.chmod(0o755)
+
+
+def test_an_executable_below_a_writable_ancestor_is_refused(rig: Rig) -> None:
+    # a folder higher up that others can write lets them rename the one below and swap the binary
+    open_dir = rig.base / "open"
+    inner = open_dir / "inner"
+    inner.mkdir(parents=True)
+    open_dir.chmod(0o777)
+    inner.chmod(0o755)
+    exe = inner / "agent-desk"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    try:
+        code, _, err, _ = rig.run("--dry-run", argv0=str(exe))
+    finally:
+        open_dir.chmod(0o755)
+    assert code == 1 and "the folder" in err and str(open_dir) in err
+
+
+def test_a_sticky_folder_owned_by_root_is_not_a_reason_to_refuse() -> None:
+    tmp = Path("/tmp")
+    info = tmp.stat()
+    if not (info.st_mode & stat.S_ISVTX and info.st_uid == 0):
+        pytest.skip("this system's /tmp is not a sticky folder owned by root")
+    work = Path(tempfile.mkdtemp(dir=tmp))
+    try:
+        work.chmod(0o755)
+        exe = work / "agent-desk"
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+        check_not_replaceable(exe)  # does not raise
+    finally:
+        shutil.rmtree(work)
 
 
 def test_an_executable_of_another_user_is_refused(rig: Rig) -> None:
