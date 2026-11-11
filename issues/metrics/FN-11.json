@@ -1,0 +1,34 @@
+{
+  "issue": "FN-11",
+  "verdict": "approved",
+  "score": 95,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 24,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 9,
+    "discipline": 5
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 4.9,
+    "verification_usd": 0.85,
+    "total_usd": 5.75
+  },
+  "time": {
+    "active_min": 34
+  },
+  "interactions": {
+    "user_messages": 1
+  },
+  "notes": "Mutation pass 29/30 (1 equivalent). Last manual step with a real Claude Code not run. Checks run with LANG=en_US.UTF-8: three older tests assume English."
+}
