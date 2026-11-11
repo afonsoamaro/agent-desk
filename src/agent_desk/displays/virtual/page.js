@@ -90,7 +90,13 @@
     ArrowRight: "knob_cw",
   };
   document.addEventListener("keydown", (event) => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    // a held key is never an input, and a held Enter or space must not click a focused button
+    // again and again (the browser fires one click per repeat)
+    if (event.repeat) {
+      if (event.key === "Enter" || event.key === " ") event.preventDefault();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const input = SHORTCUTS[event.key];
     if (!input) return;
     // a focused button already handles Enter itself: do not send it twice

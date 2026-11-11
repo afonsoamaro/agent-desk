@@ -1,50 +1,33 @@
 import asyncio
 import hashlib
-import json
-import time
-from collections.abc import Awaitable, Callable, Mapping
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from PIL import Image, ImageChops, ImageDraw
 
-from agent_desk.core.events import Event
 from agent_desk.core.inputs import GenericInput
-from agent_desk.daemon.broker import Broker, Pending
-from agent_desk.daemon.decision_log import DecisionLog
-from agent_desk.daemon.host import ViewHost
-from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.theme import get_theme
 from agent_desk.views.approval.live import ApprovalLiveView
 from agent_desk.views.contract import (
     Consumed,
     Decide,
     Defer,
-    LiveView,
     ViewState,
     default_bindings,
 )
 from agent_desk.views.strip import draw_strip
 from agent_desk.views.system.frames import render_error
-from tests.host_helpers import MARKER, FakeDisplay, FakeInput, StubView
+from tests.host_helpers import (
+    MARKER,
+    SIZE,
+    FakeDisplay,
+    Rig,
+    StubView,
+    _run,
+    _settle,
+)
 
-MOMENT = datetime(2026, 5, 6, 7, 8, 9, 123000, tzinfo=UTC)
 THEME = get_theme("dark")
-SIZE = (480, 320)
-
-
-def _event(n: int = 0, command: str = "ls") -> Event:
-    return Event(
-        "permission_requested",
-        "claude-code",
-        f"s{n}",
-        "/work/billing-api",
-        "2026-01-02T03:04:05Z",
-        request_key=f"s{n}:Bash:k{n}",
-        tool_name="Bash",
-        tool_input={"command": command},
-    )
 
 
 class CountingApproval(ApprovalLiveView):
@@ -55,50 +38,6 @@ class CountingApproval(ApprovalLiveView):
     def render(self, size: tuple[int, int], state: ViewState) -> Image.Image:
         self.renders += 1
         return super().render(size, state)
-
-
-class Rig:
-    """A real broker and queue, a real host, a fake driver and a fake display."""
-
-    def __init__(
-        self,
-        base: Path,
-        views: Mapping[str, LiveView] | None = None,
-        *,
-        display: bool = True,
-    ) -> None:
-        self.base = base
-        self.seconds = [0]  # added to the host's clock, to age the requests
-        self.queue = ApprovalQueue(
-            Broker(), DecisionLog(base / "data", now=lambda: MOMENT), now=lambda: MOMENT
-        )
-        self.host = ViewHost(
-            self.queue,
-            {"approval": ApprovalLiveView()} if views is None else views,
-            loc="en",
-            now_ns=lambda: time.time_ns() + self.seconds[0] * 1_000_000_000,
-        )
-        self.input = FakeInput()
-        self.input.start(self.host)
-        self.display = FakeDisplay()
-        if display:
-            self.host.attach_display(self.display)
-
-    def add(self, n: int = 0, command: str = "ls") -> Pending:
-        return self.queue.add(_event(n, command))
-
-    def log(self) -> list[dict[str, object]]:
-        path = self.base / "data" / "decisions-2026-05.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-
-
-async def _settle() -> None:
-    for _ in range(3):
-        await asyncio.sleep(0)
-
-
-def _run(body: Callable[[], Awaitable[None]]) -> None:
-    asyncio.run(body())
 
 
 def _error_frame(

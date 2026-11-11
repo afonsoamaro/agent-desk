@@ -14,6 +14,7 @@ from PIL import Image
 
 from agent_desk.core.events import Decision, Event
 from agent_desk.core.inputs import InputEvent
+from agent_desk.daemon.host import QUIET_AFTER_CHANGE
 from agent_desk.daemon.server import Daemon
 from agent_desk.daemon.transport import WIRE_VERSION, encode_line
 from agent_desk.displays.virtual.session import SESSION_NAME, Session, read_session
@@ -105,6 +106,7 @@ def test_a_request_reaches_the_page_within_a_second_and_a_click_answers_it() -> 
         ]
         _, _, shown = await fetch(session.port, "/frame.png")
         assert Image.open(BytesIO(shown)).size == (480, 320) and shown != blank
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)  # past the quiet window of the new frame
         assert await post_action(session.port, session.token, "key1") == 204
         decision = await _reply(reader)
         assert decision["decision"] is not None
@@ -122,6 +124,7 @@ def test_the_pad_and_the_page_use_the_same_door() -> None:
         await stream.state()
         reader, writer = await _hook(daemon)
         await stream.state(timeout=1.0)
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)  # past the quiet window of the new frame
         daemon.host.input(InputEvent("key2", 0.0))  # the pad's key 2, while a tab is watching
         body = (await _reply(reader))["decision"]
         assert isinstance(body, dict) and body["behavior"] == "deny"
@@ -138,6 +141,7 @@ def test_two_tabs_see_the_same_frames_and_the_first_answer_wins() -> None:
         await two.state()
         reader, writer = await _hook(daemon)
         assert (await one.state(timeout=1.0))["seq"] == (await two.state(timeout=1.0))["seq"]
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)  # past the quiet window of the new frame
         assert await post_action(session.port, session.token, "key1") == 204
         assert await post_action(session.port, session.token, "key2") == 204  # too late, harmless
         body = (await _reply(reader))["decision"]
@@ -205,6 +209,7 @@ def test_with_nobody_watching_an_action_decides_nothing_until_a_tab_shows_the_re
         assert daemon.queue.count() == 1
         stream = await Stream.open(session.port)  # now a tab shows it
         await stream.state()
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)  # past the quiet window of the new frame
         assert await post_action(session.port, session.token, "key1") == 204
         body = (await _reply(reader))["decision"]
         assert isinstance(body, dict) and body["behavior"] == "allow"

@@ -97,8 +97,10 @@ const state = (overrides = {}) => JSON.stringify({
   ],
   ...overrides,
 });
+const prevented = [];
 const key = (k, extra = {}) => documentListeners.keydown.forEach((fn) =>
-  fn({ key: k, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, ...extra }));
+  fn({ key: k, repeat: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false,
+    preventDefault() { prevented.push({ key: k, repeat: Boolean(extra.repeat) }); }, ...extra }));
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const out = { eventSourceUrl: source.url, replaceCalls };
 const view = () => ({
@@ -156,6 +158,22 @@ const view = () => ({
     out.callsWhileDown = fetchCalls.length;
     source.fire("open");
     out.afterReconnect = view();
+  } else if (scenario === "repeat") {
+    source.fire("open");
+    source.fire("state", { data: state() });
+    key("1");
+    for (let n = 0; n < 5; n++) key("1", { repeat: true });
+    sandbox.document.activeElement = buttons[0];
+    key("Enter", { repeat: true });
+    key(" ", { repeat: true });
+    out.preventedWhileHeld = prevented.splice(0);
+    key("Enter");
+    out.preventedOnTap = prevented.splice(0);
+    sandbox.document.activeElement = null;
+    key("ArrowDown", { repeat: true });
+    out.preventedOther = prevented.splice(0);
+    await tick();
+    out.sent = fetchCalls.map((c) => JSON.parse(c.options.body).input);
   } else if (scenario === "keys") {
     source.fire("open");
     source.fire("state", { data: state() });

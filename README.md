@@ -93,7 +93,7 @@ The daemon serves the console as a web page, so you can approve from a browser w
 agent-desk open
 ```
 
-The page shows the frame a physical screen would show, three key buttons labelled from the binding strip, a knob control, and the keyboard shortcuts (`1`, `2`, `3`, `←`, `Enter`, `→`). It follows the system color scheme, works from 320 px wide, and reconnects by itself if the daemon restarts, showing "disconnected" meanwhile. The port is 4230, or `AGENT_DESK_WEB_PORT` (1024 to 65535); if it is taken the daemon logs it and runs without the page.
+The page shows the frame a physical screen would show, three key buttons labelled from the binding strip, a knob control, and the keyboard shortcuts (`1`, `2`, `3`, `←`, `Enter`, `→`). It follows the system color scheme, works from 320 px wide, and reconnects by itself if the daemon restarts, showing "disconnected" meanwhile. A held shortcut, or a held `Enter` on a focused button, sends one input. The port is 4230, or `AGENT_DESK_WEB_PORT` (1024 to 65535); if it is taken the daemon logs it and runs without the page.
 
 Because this page can approve a command, it is guarded like the pad:
 
@@ -113,7 +113,7 @@ The daemon reads the pad's three keys and knob (VID `1189`, PID `8890`) through 
 - **Permission.** macOS lets a process read input devices only with Input Monitoring. Grant it to the app that runs `agent-desk run` (your terminal) in System Settings > Privacy & Security > Input Monitoring, then quit and reopen that app. Without it, `agent-desk run` says which app needs it and keeps serving the virtual display.
 - **Remap.** The pad sends keys F13, F19, F20 (keys) and F16, F17, F18 (knob), which no app uses. A pad that was not remapped also types into the focused app, because a shared read cannot stop that. The factory media usages are understood too, so the pad still works before you remap it.
 - **Check it.** `python -m agent_desk.inputs.ch57x` prints each input with its delay from the device; `--raw` also prints every HID value before the mapping.
-- A press that arrives twice within 30 ms (the firmware does this) counts once. A held key repeats, and each repeat is an input.
+- A press that arrives twice within 30 ms (the firmware does this) counts once. A held key repeats, and each repeat is an input. The host drops the repeats that follow a change on screen (see the view host section).
 
 ## Views, displays and inputs
 
@@ -125,7 +125,7 @@ The engine talks to three kinds of plugin through small contracts, so a new scre
 
 The host draws one frame per display at that display's own size, only when something changed, and sends only the changed box to a display that takes parts. A request that arrives takes the screen and the previous view returns when the queue empties. A view that raises is disabled and replaced by the error frame, and a display that raises is skipped: neither stops the host, and neither answers a request.
 
-A key acts on the request that was **drawn**, not on the one that is current when the key arrives. If the terminal answers that request first, the key is refused as late instead of landing on whatever replaced it. A key only acts on a request a display has actually accepted a frame for: with no display attached, or when every push fails, no key decides anything, and a frame nobody accepted is tried again at the next refresh.
+A key acts on the request that was **drawn**, not on the one that is current when the key arrives. If the terminal answers that request first, the key is refused as late instead of landing on whatever replaced it. A key only acts on a request a display has actually accepted a frame for: with no display attached, or when every push fails, no key decides anything, and a frame nobody accepted is tried again at the next refresh. After the screen changes (a new request, or new keys on the strip), the keys and the knob press are dropped until the user has been quiet for 0.3 s, and a dropped input restarts that time, so a held key counts once and never answers the request that follows. Knob rotation is never dropped. The reasoning is in `docs/decisions/0002-quiet-after-screen-change.md`.
 
 ## Previewing views
 

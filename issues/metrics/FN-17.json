@@ -1,0 +1,34 @@
+{
+  "issue": "FN-17",
+  "verdict": "approved",
+  "score": 94,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 23,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 2.56,
+    "verification_usd": 0.44,
+    "total_usd": 3.0
+  },
+  "time": {
+    "active_min": 14
+  },
+  "interactions": {
+    "user_messages": 6
+  },
+  "notes": "Quiet window 0.300 s is the formula floor: the probe saw no pad repeat (D and R unmeasured). Mutation pass 11/11. Knob test uses the measured 48 ms."
+}

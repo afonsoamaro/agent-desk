@@ -114,3 +114,20 @@ def test_the_keyboard_shortcuts_send_the_right_inputs_and_nothing_else() -> None
 def test_without_a_token_no_shortcut_sends_anything() -> None:
     out = _run("keys")
     assert out["sent"] == []
+
+
+def test_a_held_shortcut_sends_one_input() -> None:
+    out = _run("repeat", f"#token={TOKEN}")
+    assert out["sent"] == ["key1"]  # one press and five repeats
+
+
+def test_a_held_enter_on_a_focused_button_never_clicks_again() -> None:
+    out = _run("repeat", f"#token={TOKEN}")
+    held = out["preventedWhileHeld"]
+    assert {"key": "Enter", "repeat": True} in held and {"key": " ", "repeat": True} in held
+    assert out["preventedOnTap"] == []  # the first Enter still reaches the button, once
+
+
+def test_a_repeated_key_that_is_not_ours_is_left_alone() -> None:
+    out = _run("repeat", f"#token={TOKEN}")
+    assert out["preventedOther"] == []
