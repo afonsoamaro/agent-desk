@@ -1,0 +1,14 @@
+{
+  "model": "example-model",
+  "permissions": {
+    "allow": [
+      "Bash(ls)"
+    ],
+    "deny": [
+      "Read(./.env)"
+    ]
+  },
+  "env": {
+    "EXAMPLE": "1"
+  }
+}

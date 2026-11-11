@@ -73,9 +73,27 @@ Anything else, and any malformed payload, becomes an `Ignored` result with a fix
 - **The daemon never decides on its own.** A request completes with `allow` or `deny` only through an explicit decision from an input or a decision source. Timeouts, shutdown, a session ending, or the terminal answering first all release the waiting hook with no output.
 - **Who can talk to it.** The socket lives in a directory created with mode 0700 (`$XDG_RUNTIME_DIR/agent-desk`, or `/tmp/agent-desk-<uid>` when that path would be too long for the platform) and is created with mode 0600. Both sides check instead of trusting: the directory must be a real directory owned by you with no group or other access, the socket must be owned by you, and the peer's uid must be yours. A socket planted by another user is ignored by the hook.
 - **Residual risk.** Any process running as your user can still connect. The socket protects against other users, not against your own malware.
-- **Do not install the hook yet.** Until the approval queue and a way to answer exist, a real permission request would wait for the full limit before falling back to the terminal.
+- **Install it with `agent-desk install-hooks`** (next section), and only when the daemon runs: with nobody to answer, a real permission request waits for the full limit before falling back to the terminal.
 
 Spans (`daemon.hook_round_trip`, `daemon.time_to_decision`) are emitted by the daemon, never by the hook process, and carry no tool input, request key or project path.
+
+## Installing the hooks
+
+`agent-desk install-hooks` registers `agent-desk hook <event>` for `PermissionRequest`, `PostToolUse`, `PermissionDenied`, `Notification`, `Stop`, `SessionStart` and `SessionEnd` in your Claude Code user settings (`~/.claude/settings.json`, or `$CLAUDE_CONFIG_DIR/settings.json`). With `--project` it writes the project's `.claude/settings.local.json` instead. `agent-desk uninstall-hooks` removes exactly the entries it added.
+
+```
+agent-desk install-hooks --dry-run     # show the diff, write nothing
+agent-desk install-hooks               # show the diff, ask, back up, write
+agent-desk install-hooks --yes         # same without the question (needed without a terminal)
+agent-desk uninstall-hooks
+```
+
+- **Nothing is written without a diff and a yes.** The diff is the exact bytes that will be written. Without a terminal the command refuses unless you pass `--yes`. `--dry-run` always writes nothing.
+- **A backup comes first.** The original is copied to `settings.json.agent-desk-<UTC time>.bak` (mode 0600) in the same folder before the file is touched, and old backups are never deleted. The write is atomic. A settings file that is a symlink keeps being one and its target is edited; a file with several hard links is refused.
+- **Only the hooks change.** Permission rules and every other key are carried through untouched, and the file keeps its indentation and spelling when it is in the usual format. Claude Code reads strict JSON, so a file with a comment, a trailing comma or a duplicate key is refused instead of rewritten.
+- **Another `PermissionRequest` hook is your call.** Two approvers waiting on the same prompt is what to avoid, and the tool cannot tell a status notifier from an approver. If one exists in your user or project settings, the command lists it and asks to `keep` both, `skip` our `PermissionRequest` entry (the other six are still installed) or `abort`. `--permission-hook keep|skip` answers for scripts; `--yes` alone refuses. Hooks that come from plugins or managed settings are not read.
+- **The command is an absolute path.** The entry points at the `agent-desk` that runs the command, never at a name looked up through `PATH`. It refuses when that file, or the folder it sits in, can be changed by group or others or belongs to another user, because a replaced binary under a `PermissionRequest` hook could approve everything. Run it from an installed `agent-desk` (for example `uv tool install`), not from `python -m`.
+- **Install is idempotent.** Running it again adds nothing; if the tool moved, the paths are updated in place. The `PermissionRequest` entry states `timeout: 600` so a later change of the default cannot cut a pending approval short.
 
 ## Decision log
 
