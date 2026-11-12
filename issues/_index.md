@@ -42,6 +42,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-16 | Decision sources plugin API (security, checkpoint) | planned | FN-05, FN-08 |
 | FN-17 | A held key must not answer the next request (security) | done | FN-06, FN-02 |
 | FN-18 | Quota percentages: source and live indicator (discovery first) | planned | PP-05, FN-06, FN-08, FN-13 |
+| FN-19 | Tests that pass under any system locale | todo | FN-01 |
 | FN-99 | Finishing and opening the repository (security) | planned | all |
 
 ## First usable milestone
