@@ -51,6 +51,16 @@ def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
             p.add_argument("--factory", action="store_true", help=tr("cli.arg.factory"))
         elif name == "service":
             p.add_argument("action", choices=["install", "uninstall"], help=tr("cli.arg.action"))
+        elif name in ("install-hooks", "uninstall-hooks"):
+            p.add_argument("--project", action="store_true", help=tr("cli.arg.project"))
+            p.add_argument("--yes", action="store_true", help=tr("cli.arg.yes"))
+            p.add_argument("--dry-run", action="store_true", help=tr("cli.arg.dry_run"))
+            if name == "install-hooks":
+                p.add_argument(
+                    "--permission-hook",
+                    choices=["keep", "skip"],
+                    help=tr("cli.arg.permission_hook"),
+                )
         elif name == "preview":
             p.add_argument("view", help=tr("cli.arg.view"))
             p.add_argument("--out", required=True, type=Path, help=tr("cli.arg.out"))
@@ -163,6 +173,32 @@ def _open(loc: str) -> int:
     return 0
 
 
+def _hooks_command(args: argparse.Namespace, loc: str, *, install: bool) -> int:
+    import os
+    import shutil
+    from datetime import UTC, datetime
+
+    from agent_desk import install_hooks as ih
+
+    options = ih.Options(
+        project=args.project,
+        yes=args.yes,
+        dry_run=args.dry_run,
+        permission_hook=getattr(args, "permission_hook", None),
+    )
+    io = ih.Io(sys.stdout, sys.stderr, input, sys.stdin.isatty())
+    ctx = ih.Env(
+        os.environ,
+        Path.cwd(),
+        os.getuid(),
+        sys.argv[0],
+        shutil.which,
+        lambda: datetime.now(UTC),
+        loc,
+    )
+    return ih.run_install(options, io, ctx) if install else ih.run_uninstall(options, io, ctx)
+
+
 def _hook(event_name: str) -> int:
     import os
     from datetime import UTC, datetime
@@ -192,6 +228,8 @@ def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None 
         "preview": lambda: _preview(args.view, args.out, loc, eps),
         "run": lambda: _run(loc),
         "open": lambda: _open(loc),
+        "install-hooks": lambda: _hooks_command(args, loc, install=True),
+        "uninstall-hooks": lambda: _hooks_command(args, loc, install=False),
     }
     handler = handlers.get(args.command)
     if handler is not None:

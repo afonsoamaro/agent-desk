@@ -1,0 +1,6 @@
+{
+	"model": "example-model",
+	"env": {
+		"EXAMPLE": "1"
+	}
+}

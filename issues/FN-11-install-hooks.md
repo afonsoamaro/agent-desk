@@ -150,3 +150,29 @@ Do not touch the hook itself (`hook.py`), the daemon, the views or any other set
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 2 (the pure layer): run `install-hooks --dry-run` on a **copy** of the owner's real settings file in a temporary `CLAUDE_CONFIG_DIR` and show the diff, the notes and the foreign-hook list to the owner. The format-preserving rewrite and the foreign `PermissionRequest` handling are what decide whether this is safe to point at the real file; stop, run `check`, and ask before building the write path.
+
+---
+
+# Execution Notes
+
+## Facts confirmed (against the hooks and settings documentation, Claude Code 2.1.322)
+- The seven event names exist: `PermissionRequest`, `PostToolUse`, `PermissionDenied`, `Notification`, `Stop`, `SessionStart`, `SessionEnd`. An unknown event name in a file is a "Settings Warning" that skips only that entry.
+- `matcher` is optional (omitted, empty or `*` matches all). The handler needs `type` and `command`; `timeout` is in seconds with a default of 600 for a command hook. Shell form runs through `sh -c` on macOS and Linux.
+- Hooks from user, project and local settings merge, and the same handler defined in several files runs once.
+- `CLAUDE_CONFIG_DIR` is documented as the place where settings, history and plugins are stored instead of `~/.claude`.
+- **Settings files are strict JSON**: a `//` comment or a trailing comma is a syntax error that Claude Code reports at start. So a file with a comment is refused by this tool (it never rewrites it), which settles the open question of the plan.
+- The project-local file is read and written at the git repository root when the session starts inside a repository (since 2.1.211), otherwise next to the starting directory. The plan's "nearest parent with `.claude` or `.git`" matches.
+
+## Checkpoint result (after step 2)
+A dry run of the pure layer on a copy of a real settings file (read only, the original untouched) showed: a canonical format (2 spaces, no escapes, trailing newline), one foreign `PermissionRequest` hook, `keep` adding seven separate groups after the existing ones, `skip` adding six, install then uninstall giving back the original bytes, and everything outside `hooks` equal. The owner approved building the write path.
+
+## Mutation pass
+30 changes applied one at a time to the pure layer, the flow, the executable check and the escaping; 29 broke a test. Two survivors were tests passing for the wrong reason (the executable owner check fires before the file's, with the same wording) and were tightened. The last survivor is equivalent: the temporary file is created with a looser mode and corrected by `fchmod` before any data is written.
+
+## Not done
+The final step of the manual check (starting a real Claude Code with the temporary `CLAUDE_CONFIG_DIR` and answering a real `PermissionRequest` from the virtual display) was not run; it needs the owner in an interactive session. The dry run, the foreign-hook refusal, `--permission-hook skip`, and the byte-for-byte restore after uninstall were run against the real command in temporary directories.
+
+## Choices worth knowing
+- A backup is written next to the path the owner named (the link, when the settings file is a symlink), not next to the link's target.
+- Settings files are strict JSON for Claude Code, so a comment is refused instead of reformatted.
+- Three older tests assume an English locale and fail under `LANG=pt_BR.UTF-8` on a clean `main` too; the `check` was run with `LANG=en_US.UTF-8`.

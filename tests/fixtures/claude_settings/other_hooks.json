@@ -1,0 +1,27 @@
+{
+  "model": "example-model",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/some-tool log"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/some-tool done",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

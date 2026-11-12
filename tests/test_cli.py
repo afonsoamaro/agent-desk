@@ -29,8 +29,6 @@ def test_help_lists_all_ten_subcommands(capsys: pytest.CaptureFixture[str]) -> N
         ["devices"],
         ["setup"],
         ["remap", "--factory"],
-        ["install-hooks"],
-        ["uninstall-hooks"],
         ["service", "install"],
     ],
 )
