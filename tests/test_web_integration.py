@@ -173,6 +173,69 @@ def test_an_action_without_the_right_token_is_refused_and_the_request_waits() ->
     _run(scenario)
 
 
+SUGGESTION: dict[str, object] = {
+    "type": "addRules",
+    "rules": [{"toolName": "Bash", "ruleContent": "touch notes.txt"}],
+    "behavior": "allow",
+    "destination": "localSettings",
+}
+
+
+async def _hook_suggesting(
+    daemon: Daemon,
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    event = _event().to_dict()
+    event["suggestions"] = [SUGGESTION]
+    reader, writer = await asyncio.open_unix_connection(daemon.socket_path)
+    writer.write(encode_line({"v": WIRE_VERSION, "event": event}))
+    await writer.drain()
+    return reader, writer
+
+
+def test_the_page_opens_the_confirmation_and_confirms_the_suggested_rule() -> None:
+    async def scenario(daemon: Daemon, session: Session) -> None:
+        stream = await Stream.open(session.port)
+        await stream.state()
+        reader, writer = await _hook_suggesting(daemon)
+        await stream.state(timeout=1.0)
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)
+        assert await post_action(session.port, session.token, "knob_press") == 204
+        state = await stream.state(timeout=1.0)
+        keys = state["keys"]
+        assert isinstance(keys, list) and [k["label"] for k in keys] == ["CONFIRM", "BACK", ""]
+        assert keys[2]["aria"] == "Key 3: not in use"
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)  # the confirmation is new on screen
+        assert await post_action(session.port, session.token, "key1") == 204
+        body = (await _reply(reader))["decision"]
+        assert isinstance(body, dict)
+        assert (body["behavior"], body["updated_permissions"]) == ("allow", [SUGGESTION])
+        writer.close()
+        await stream.close()
+
+    _run(scenario)
+
+
+def test_without_the_token_the_page_can_neither_open_nor_confirm() -> None:
+    async def scenario(daemon: Daemon, session: Session) -> None:
+        stream = await Stream.open(session.port)
+        await stream.state()
+        reader, writer = await _hook_suggesting(daemon)
+        await stream.state(timeout=1.0)
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)
+        assert await post_action(session.port, "W" * 43, "knob_press") == 403
+        await asyncio.sleep(QUIET_AFTER_CHANGE + 0.05)
+        assert await post_action(session.port, "W" * 43, "key1") == 403
+        with pytest.raises(TimeoutError):
+            await _reply(reader, timeout=0.3)
+        assert daemon.queue.count() == 1
+        bindings = daemon.host.bindings()
+        assert bindings is not None and bindings.keys[0].label == "ALLOW"
+        writer.close()
+        await stream.close()
+
+    _run(scenario)
+
+
 def test_a_page_on_another_origin_cannot_approve() -> None:
     """The issue's scenario: a foreign page posts to /action with all but the right Origin."""
 

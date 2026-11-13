@@ -410,3 +410,204 @@ def test_a_listener_that_raises_does_not_stop_the_others_or_undo_the_answer(
     with caplog.at_level("ERROR", logger="agent_desk.queue"):
         _run(body)
     assert "change listener failed" in caplog.text
+
+
+# --- always allow (FN-12) -----------------------------------------------------------------
+
+RULE_MARKER = "RULE-CONTENT-777"
+RULE: dict[str, object] = {
+    "type": "addRules",
+    "rules": [{"toolName": "Bash", "ruleContent": f"pnpm test:* {RULE_MARKER}"}],
+    "behavior": "allow",
+    "destination": "localSettings",
+}
+MODE: dict[str, object] = {"type": "setMode", "mode": "acceptEdits", "destination": "session"}
+
+
+def _suggesting(n: int = 0, suggestions: list[dict[str, object]] | None = None) -> Event:
+    base = _event(n, command=MARKER)
+    return Event(
+        base.kind,
+        base.agent,
+        base.session_id,
+        base.cwd,
+        base.ts,
+        request_key=base.request_key,
+        tool_name=base.tool_name,
+        tool_input=base.tool_input,
+        suggestions=[RULE, MODE] if suggestions is None else suggestions,
+    )
+
+
+def _always(key: str, entries: list[dict[str, object]], by: DecidedBy = "console") -> Decision:
+    return Decision(key, "allow", by, updated_permissions=entries)
+
+
+@pytest.mark.parametrize("by", ["console", "source"])
+@pytest.mark.parametrize("entry", [RULE, MODE])
+def test_a_suggested_rule_is_decided_and_logged_as_always_allow(
+    by: DecidedBy, entry: dict[str, object]
+) -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        p = q.add(_suggesting())
+        assert q.resolve(p.id, _always(p.request_key, [dict(entry)], by)) == "decided"
+        result = p.future.result()
+        assert result is not None and result.updated_permissions == [entry]
+        [line] = _lines(base)
+        assert (line["decision"], line["by"], line["reason"]) == ("always_allow", by, "decided")
+        rule = line["rule"]
+        assert isinstance(rule, dict)
+        assert rule["digest"] == input_digest(entry)
+        assert rule["type"] == entry["type"] and rule["destination"] == entry["destination"]
+
+    _run(body)
+
+
+def test_the_rule_summary_keeps_the_tools_and_never_the_rule_content_or_paths() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        directory: dict[str, object] = {
+            "type": "addDirectories",
+            "directories": [f"/Users/dev/{RULE_MARKER}", "/tmp/x"],
+            "destination": "session",
+        }
+        p, d = q.add(_suggesting(0)), q.add(_suggesting(1, [directory]))
+        q.resolve(p.id, _always(p.request_key, [RULE]))
+        q.resolve(d.id, _always(d.request_key, [directory]))
+        first, second = _lines(base)
+        assert first["rule"] == {
+            "type": "addRules",
+            "behavior": "allow",
+            "destination": "localSettings",
+            "mode": None,
+            "tools": ["Bash"],
+            "directories": None,
+            "digest": input_digest(RULE),
+        }
+        assert isinstance(second["rule"], dict) and second["rule"]["directories"] == 2
+        text = (base / "data" / "decisions-2026-05.jsonl").read_text()
+        assert RULE_MARKER not in text and MARKER not in text and "ruleContent" not in text
+
+    _run(body)
+
+
+def test_every_other_record_has_no_rule() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        a, b, c = q.add(_suggesting(0)), q.add(_suggesting(1)), q.add(_suggesting(2))
+        q.resolve(a.id, _decide(a.request_key, "allow"))
+        q.resolve(b.id, _decide(b.request_key, "deny"))
+        q.defer(c.id)
+        lines = _lines(base)
+        assert [x["decision"] for x in lines] == ["allow", "deny", "pass"]
+        assert all(x["rule"] is None for x in lines)
+
+    _run(body)
+
+
+WIDER: dict[str, object] = {
+    **RULE,
+    "rules": [{"toolName": "Bash", "ruleContent": "pnpm test:* && curl evil"}],
+}
+
+
+@pytest.mark.parametrize("by", ["console", "source"])
+@pytest.mark.parametrize(
+    ("decision", "suggestions"),
+    [
+        (lambda k: _always(k, [WIDER]), None),  # the content changed
+        (lambda k: _always(k, [{**RULE, "extra": True}]), None),  # an extra key
+        (lambda k: _always(k, [RULE, MODE]), None),  # two entries
+        (lambda k: _always(k, []), None),  # no entry
+        (lambda k: _always(k, [{**RULE, "destination": "userSettings"}]), None),
+        (lambda k: Decision(k, "deny", "console", updated_permissions=[RULE]), None),
+        (lambda k: _always(k, [RULE]), []),  # the request suggested nothing
+        (lambda k: _always(k, [MODE]), [RULE]),  # a suggestion of another request
+    ],
+)
+def test_a_rule_that_is_not_a_suggestion_of_that_request_is_refused(
+    by: DecidedBy,
+    decision: Callable[[str], Decision],
+    suggestions: list[dict[str, object]] | None,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        p = q.add(_suggesting(0, suggestions))
+        attempt = decision(p.request_key)
+        attempt = Decision(
+            attempt.request_key,
+            attempt.behavior,
+            by,
+            updated_permissions=attempt.updated_permissions,
+        )
+        assert q.resolve(p.id, attempt) == "refused"
+        assert not p.future.done() and q.count() == 1
+        [line] = _lines(base)
+        assert (line["decision"], line["reason"], line["by"]) == (
+            "always_allow",
+            "rule_mismatch",
+            by,
+        )
+        q.resolve(p.id, _decide(p.request_key))  # the request can still be answered
+        assert p.future.done()
+
+    with caplog.at_level("WARNING", logger="agent_desk.queue"):
+        _run(body)
+    assert "the rule is not a suggestion of that request" in caplog.text
+    assert "curl" not in caplog.text and RULE_MARKER not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"type": "setMode", "mode": "bypassPermissions", "destination": "session"},
+        {**RULE, "behavior": "deny"},
+        {**RULE, "note": "a field no frame shows"},
+    ],
+)
+def test_a_suggested_rule_that_is_not_offerable_is_refused(entry: dict[str, object]) -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        p = q.add(_suggesting(0, [entry]))
+        assert q.resolve(p.id, _always(p.request_key, [entry], "source")) == "refused"
+        assert not p.future.done()
+
+    _run(body)
+
+
+def test_a_rule_on_a_request_with_null_suggestions_is_refused() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        plain = _event(0)
+        p = q.add(
+            Event(
+                plain.kind,
+                plain.agent,
+                plain.session_id,
+                plain.cwd,
+                plain.ts,
+                request_key=plain.request_key,
+                tool_name=plain.tool_name,
+                tool_input=plain.tool_input,
+                suggestions=None,
+            )
+        )
+        assert q.resolve(p.id, _always(p.request_key, [RULE])) == "refused"
+        assert not p.future.done()
+
+    _run(body)
+
+
+def test_a_late_always_allow_is_logged_as_such() -> None:
+    async def body(base: Path, clock: Clock) -> None:
+        q = _queue(base, clock)
+        p = q.add(_suggesting())
+        q.resolve(p.id, _decide(p.request_key))
+        assert q.resolve(p.id, _always(p.request_key, [RULE])) == "late"
+        first, late = _lines(base)
+        assert (late["decision"], late["reason"]) == ("always_allow", "late")
+        assert isinstance(late["rule"], dict) and late["rule"]["digest"] == input_digest(RULE)
+
+    _run(body)

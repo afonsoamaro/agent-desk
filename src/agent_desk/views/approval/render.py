@@ -14,7 +14,7 @@ from agent_desk.theme import Theme
 from agent_desk.views.approval.content import format_age
 from agent_desk.views.approval.layout import Line, layout_body
 from agent_desk.views.approval.model import ApprovalModel
-from agent_desk.views.contract import Bindings, with_knob_hint
+from agent_desk.views.contract import KNOB, Bindings, with_knob_hint
 from agent_desk.views.fonts import font
 from agent_desk.views.orientation import SIZES, Orientation, orientation_of
 from agent_desk.views.strip import Binding, draw_strip
@@ -65,27 +65,32 @@ def _lines(model: ApprovalModel, loc: str | None) -> list[Line]:
     return lines
 
 
-def approval_bindings(*, has_request: bool, confirming: bool, loc: str | None) -> Bindings:
+def approval_bindings(
+    *, has_request: bool, confirming: bool, loc: str | None, offered: bool = False
+) -> Bindings:
     """The strip of the approval view. The one place it is defined: `render_frame` draws it and
-    the live view reports it, so what is on screen and what the keys do cannot drift apart."""
+    the live view reports it, so what is on screen and what the keys do cannot drift apart.
+
+    `offered`: the whole card is on screen and the request has a rule that can be always allowed,
+    so the knob hint says the next press offers it. While confirming, the knob only cancels."""
     if not has_request:
         return with_knob_hint((), loc)
+    keys: tuple[Binding, ...]
     if confirming:
-        return with_knob_hint(
-            (
-                Binding("1", t("approval.key.confirm", loc), "success"),
-                Binding("2", t("approval.key.back", loc), "muted"),
-            ),
-            loc,
+        keys = (
+            Binding("1", t("approval.key.confirm", loc), "success"),
+            Binding("2", t("approval.key.back", loc), "muted"),
         )
-    return with_knob_hint(
-        (
-            Binding("1", t("approval.key.allow", loc), "success"),
-            Binding("2", t("approval.key.deny", loc), "destructive"),
-            Binding("3", t("approval.key.terminal", loc), "muted"),
-        ),
-        loc,
+        return Bindings(keys, f"{KNOB} {t('approval.knob.cancel', loc)}", KNOB)
+    keys = (
+        Binding("1", t("approval.key.allow", loc), "success"),
+        Binding("2", t("approval.key.deny", loc), "destructive"),
+        Binding("3", t("approval.key.terminal", loc), "muted"),
     )
+    if offered:
+        hint = f"{KNOB} {t('approval.knob.next', loc)} · ● {t('approval.knob.always', loc)}"
+        return Bindings(keys, hint, f"{KNOB} · ●")
+    return with_knob_hint(keys, loc)
 
 
 def _draw_header(
@@ -159,6 +164,7 @@ def _clean(model: ApprovalModel, face: ImageFont.FreeTypeFont) -> ApprovalModel:
 class RenderedFrame:
     image: Image.Image
     hidden_below: int  # rows of the card that did not fit; 0 when everything is visible
+    offered: bool = False  # the strip on this frame says the knob press offers "always allow"
 
 
 def render(
@@ -170,7 +176,30 @@ def render(
 def render_frame(
     model: ApprovalModel | None, size: tuple[int, int], theme: Theme, loc: str | None = None
 ) -> RenderedFrame:
-    """Draw a frame at any display size, and say how much of the card did not fit."""
+    """Draw a frame at any display size, and say how much of the card did not fit.
+
+    A request with a rule to offer gets the "always" hint on its strip only when the whole card is
+    on screen. The strip's height can depend on its hint, and the card's on the strip, so such a
+    frame is drawn with the plain hint first and with the "always" hint only when that still
+    leaves nothing hidden."""
+    if model is not None and model.offer and not model.confirming:
+        plain = _draw(model, size, theme, loc, offered=False)
+        if plain.hidden_below == 0:
+            hinted = _draw(model, size, theme, loc, offered=True)
+            if hinted.hidden_below == 0:
+                return hinted
+        return plain
+    return _draw(model, size, theme, loc, offered=False)
+
+
+def _draw(
+    model: ApprovalModel | None,
+    size: tuple[int, int],
+    theme: Theme,
+    loc: str | None,
+    *,
+    offered: bool,
+) -> RenderedFrame:
     width, height = size
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     image = Image.new("RGB", size, palette.background)
@@ -184,6 +213,7 @@ def render_frame(
         has_request=model is not None,
         confirming=model is not None and model.confirming,
         loc=loc,
+        offered=offered,
     )
     strip_top = draw_strip(draw, theme, size, strip.keys, strip.hint, strip.hint_short)
 
@@ -228,4 +258,4 @@ def render_frame(
     for text in shown.indicator:
         draw.text((x0, y), text, font=regular, fill=palette.warning)
         y += row
-    return RenderedFrame(image, shown.hidden_below)
+    return RenderedFrame(image, shown.hidden_below, offered)

@@ -5,7 +5,14 @@ from typing import Any, get_args
 import pytest
 from jsonschema import Draft202012Validator, ValidationError
 
-from agent_desk.core.events import Decision, Event, EventKind
+from agent_desk.core.events import (
+    Decision,
+    Event,
+    EventKind,
+    canonical_json,
+    input_digest,
+    is_suggested,
+)
 
 SCHEMA_DIR = Path(__file__).parent.parent / "schema" / "v1"
 FIXTURES = Path(__file__).parent / "fixtures" / "claude"
@@ -85,3 +92,53 @@ def test_decision_validates_and_rejects_bad_behavior() -> None:
     DECISION.validate(Decision("k", "deny", "source", message="no").to_dict())
     with pytest.raises(ValidationError):
         DECISION.validate({"request_key": "k", "behavior": "maybe", "by": "console"})
+
+
+def test_canonical_json_sorts_keys_and_keeps_utf8() -> None:
+    assert canonical_json({"b": 1, "a": ["é", None]}) == '{"a":["é",null],"b":1}'
+
+
+@pytest.mark.parametrize("tool_input", [{"command": "ls"}, {"b": 1, "a": "é"}, {}])
+def test_input_digest_is_unchanged_on_top_of_canonical_json(tool_input: dict[str, object]) -> None:
+    import hashlib
+
+    before = json.dumps(tool_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    expected = hashlib.sha256(before.encode("utf-8")).hexdigest()[:16]
+    assert input_digest(tool_input) == expected
+
+
+RULE: dict[str, object] = {
+    "type": "addRules",
+    "rules": [{"toolName": "Bash", "ruleContent": "pnpm test:*"}],
+    "behavior": "allow",
+    "destination": "localSettings",
+}
+MODE: dict[str, object] = {"type": "setMode", "mode": "acceptEdits", "destination": "session"}
+WIDER: dict[str, object] = {
+    **RULE,
+    "rules": [{"toolName": "Bash", "ruleContent": "pnpm test:* && rm -rf /"}],
+}
+
+
+@pytest.mark.parametrize(
+    ("updated", "suggestions", "expected"),
+    [
+        ([RULE], [RULE], True),
+        ([dict(reversed(list(RULE.items())))], [RULE], True),  # key order does not matter
+        ([MODE], [RULE, MODE], True),
+        ([RULE], [RULE, "x"], True),
+        ([RULE, MODE], [RULE, MODE], False),  # exactly one entry
+        ([], [RULE], False),
+        ([{**RULE, "destination": "userSettings"}], [RULE], False),
+        ([{**RULE, "extra": 1}], [RULE], False),
+        ([WIDER], [RULE], False),
+        ([RULE], None, False),
+        ([RULE], [], False),
+        (RULE, [RULE], False),  # not a list
+        (["x"], ["x"], False),  # not an object
+        ([{"v": object()}], [RULE], False),  # does not serialize
+        (None, [RULE], False),
+    ],
+)
+def test_is_suggested(updated: object, suggestions: object, expected: bool) -> None:
+    assert is_suggested(updated, suggestions) is expected

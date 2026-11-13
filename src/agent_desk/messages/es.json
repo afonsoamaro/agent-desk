@@ -33,8 +33,8 @@
   "approval.counter": "{index} de {count}",
   "approval.waiting": "esperando {age}",
   "approval.overflow": {
-    "one": "▼ {count} línea más · gira el botón para desplazar",
-    "other": "▼ {count} líneas más · gira el botón para desplazar"
+    "one": "▼ {count} línea más · pulsa el botón para desplazar",
+    "other": "▼ {count} líneas más · pulsa el botón para desplazar"
   },
   "approval.key.allow": "PERMITIR",
   "approval.key.deny": "DENEGAR",
@@ -173,5 +173,7 @@
   "devices.status.unsupported": "no compatible",
   "devices.note.permission": "sin permiso de Monitorización de entrada",
   "devices.note.ambiguous": "hay otro dispositivo idéntico conectado: selecciona uno por su ubicación",
-  "config.invalidDefaults": "La configuración no se puede usar: {reason} Se usan los ajustes predeterminados hasta que se corrija."
+  "config.invalidDefaults": "La configuración no se puede usar: {reason} Se usan los ajustes predeterminados hasta que se corrija.",
+  "approval.knob.always": "siempre",
+  "approval.knob.cancel": "cancelar"
 }

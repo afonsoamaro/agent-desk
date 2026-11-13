@@ -15,15 +15,25 @@ from typing import BinaryIO, TextIO
 
 from agent_desk import paths
 from agent_desk.agents.claude_code import MAX_RAW, parse_hook, render_decision
-from agent_desk.core.events import Decision, Ignored
+from agent_desk.core.events import Decision, Ignored, is_acceptable
 from agent_desk.daemon.transport import WIRE_VERSION, Transport, UnixTransport, permission_wait
 
 # The daemon's own limit fires first; the hook waits a little longer before giving up.
 HOOK_WAIT_MARGIN = 5.0
 
 
-def _decision_from_reply(reply: dict[str, object] | None, request_key: str) -> Decision | None:
-    """A usable allow/deny for exactly this request, or None (= pass)."""
+def _decision_from_reply(
+    reply: dict[str, object] | None,
+    request_key: str,
+    suggestions: list[dict[str, object]] | None,
+) -> Decision | None:
+    """A usable allow/deny for exactly this request, or None (= pass).
+
+    A permission update is let through only on `allow`, as exactly one of the entries Claude Code
+    put in `permission_suggestions` for this very hook call, and only of an offerable kind: the
+    copy this process received is the most trustworthy one there is, so a daemon bug can never
+    write a rule it was not offered, nor a mode such as `bypassPermissions` it was.
+    """
     if reply is None or reply.get("v") != WIRE_VERSION:
         return None
     raw = reply.get("decision")
@@ -35,9 +45,7 @@ def _decision_from_reply(reply: dict[str, object] | None, request_key: str) -> D
         return None
     if message is not None and not isinstance(message, str):
         return None
-    if updated is not None and not (
-        isinstance(updated, list) and all(isinstance(item, dict) for item in updated)
-    ):
+    if updated is not None and not (behavior == "allow" and is_acceptable(updated, suggestions)):
         return None
     return Decision(request_key, behavior, by, message, updated)
 
@@ -61,7 +69,7 @@ def run_hook(
             link.send(message)
             return 0
         reply = link.ask(message, timeout=permission_wait(env) + HOOK_WAIT_MARGIN)
-        decision = _decision_from_reply(reply, result.request_key)
+        decision = _decision_from_reply(reply, result.request_key, result.suggestions)
         if decision is not None:
             stdout.write(render_decision(decision))
             stdout.flush()

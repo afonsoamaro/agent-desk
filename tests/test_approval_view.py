@@ -18,7 +18,7 @@ from agent_desk.views.approval.render import render
 from agent_desk.views.fonts import font
 from agent_desk.views.text import columns_for
 
-FRAMES = {"short", "long", "edit", "mcp", "always-allow", "empty"}
+FRAMES = {"short", "long", "edit", "mcp", "offer", "always-allow", "empty"}
 THEME = get_theme("dark")
 
 
@@ -85,7 +85,7 @@ def test_a_long_tool_name_and_target_wrap_and_are_counted() -> None:
     assert "".join(r.text for r in layout.visible if r.style == "target") == target
 
 
-def test_mock_frames_are_the_twelve_expected_names_and_sizes() -> None:
+def test_mock_frames_are_the_fourteen_expected_names_and_sizes() -> None:
     frames = ApprovalView().mock_frames()
     assert set(frames) == {f"{n}-{o}" for n in FRAMES for o in SIZES}
     for name, image in frames.items():
@@ -154,6 +154,8 @@ def test_every_approval_message_exists_in_english() -> None:
         "approval.key.confirm",
         "approval.key.back",
         "approval.knob.next",
+        "approval.knob.always",
+        "approval.knob.cancel",
         "approval.confirm.title",
         "approval.empty",
         "approval.dest.session",
@@ -169,13 +171,14 @@ def test_the_view_is_registered_as_an_entry_point() -> None:
     assert "approval" in names
 
 
-def test_the_preview_command_writes_twelve_pngs_from_the_installed_entry_point(
+def test_the_preview_command_writes_fourteen_pngs_from_the_installed_entry_point(
     tmp_path: Path,
 ) -> None:
     out = tmp_path / "frames"
     assert main(["preview", "approval", "--out", str(out)]) == 0
     written = sorted(out.glob("*.png"))
-    assert len(written) == 12
+    assert len(written) == 14
+    assert {"offer-landscape.png", "offer-portrait.png"} <= {p.name for p in written}
     sizes = set()
     for path in written:
         with Image.open(path) as image:
