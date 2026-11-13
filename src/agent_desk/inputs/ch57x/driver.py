@@ -15,6 +15,14 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Protocol
 
+from agent_desk.core.devices import (
+    Candidate,
+    DeviceInfo,
+    Identity,
+    Status,
+    match,
+    needs_location,
+)
 from agent_desk.core.inputs import InputEvent, InputSink
 from agent_desk.inputs.ch57x.usages import Debouncer, to_input
 
@@ -44,24 +52,41 @@ def permission_app(env: Mapping[str, str] | None = None) -> str:
     return e.get("TERM_PROGRAM") or Path(sys.executable).name
 
 
-# (usage page, usage, value, timestamp in seconds on a monotonic clock)
-ValueHandler = Callable[[int, int, int, float], None]
+# (device id, usage page, usage, value, timestamp in seconds on a monotonic clock)
+ValueHandler = Callable[[int, int, int, int, float], None]
+AttachHandler = Callable[[DeviceInfo], None]
+DetachHandler = Callable[[int], None]  # the device id given on attach
+
+DEFAULT_NAME = "CH57x"
 
 
 class HidBackend(Protocol):
-    """Reads the pad's HID values. Callbacks come from a thread of the backend's own."""
+    """Reads the pads' HID values. Callbacks come from a thread of the backend's own.
+
+    One physical pad is one device, whatever number of HID interfaces it has: `on_attach` fires
+    once per pad with an opaque `device_id`, and every value carries the id of the pad it came
+    from. `enumerate` lists the pads present now, without starting anything.
+    """
 
     def start(
         self,
         on_value: ValueHandler,
-        on_attach: Callable[[], None],
-        on_detach: Callable[[], None],
+        on_attach: AttachHandler,
+        on_detach: DetachHandler,
     ) -> None: ...
 
     def stop(self) -> None: ...
 
+    def enumerate(self) -> list[DeviceInfo]: ...
+
 
 class Ch57xDriver:
+    """Listens to one pad: the selected one, or the only one present when nothing is selected.
+
+    Two pads that could both be the selected one (or two pads and no selection) mean listening
+    to neither: a second pad plugged in later never takes over the first one's role.
+    """
+
     name = "ch57x"
 
     def __init__(
@@ -76,6 +101,10 @@ class Ch57xDriver:
         self._debounce = Debouncer()
         self._sink: InputSink | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._selected: Identity | None = None
+        self._present: dict[int, DeviceInfo] = {}
+        self._active: int | None = None
+        self._ambiguous = False
 
     def start(self, sink: InputSink) -> None:
         if self._sink is not None:
@@ -85,6 +114,9 @@ class Ch57xDriver:
         self._loop = asyncio.get_running_loop()
         self._sink = sink
         self._debounce = Debouncer()
+        self._present = {}
+        self._active = None
+        self._ambiguous = False
         self._backend.start(self._on_value, self._on_attach, self._on_detach)
 
     def stop(self) -> None:
@@ -93,18 +125,46 @@ class Ch57xDriver:
         self._sink = None  # first: nothing already queued on the loop is delivered
         self._backend.stop()
 
+    def select(self, identity: Identity | None) -> None:
+        """Listen to `identity` from now on (None: the only pad present). Loop thread only."""
+        if identity != self._selected:
+            self._selected = identity
+            self._rematch()
+
+    def candidates(self, selected: Identity | None) -> list[Candidate]:
+        """The pads present now, for `agent-desk devices`. Starts nothing."""
+        granted = self._check_access() is Access.GRANTED
+        found = self._backend.enumerate()
+        identities = [d.identity for d in found]
+        chosen = match(selected, identities).identity if selected is not None else None
+        out: list[Candidate] = []
+        for device in found:
+            note: str | None = None
+            if not granted:
+                status: Status = "unsupported"
+                note = "devices.note.permission"
+            elif device.identity == chosen:
+                status = "selected"
+            else:
+                status = "available"
+                if needs_location(device.identity, identities):
+                    note = "devices.note.ambiguous"
+            name = device.name or DEFAULT_NAME
+            out.append(Candidate(device.identity, name, self.name, "pad", status, note))
+        return out
+
     # --- backend thread -------------------------------------------------------------------
 
-    def _on_value(self, page: int, usage: int, value: int, ts: float) -> None:
+    def _on_value(self, device_id: int, page: int, usage: int, value: int, ts: float) -> None:
         generic = to_input(page, usage, value)
         if generic is not None:
-            self._to_loop(self._deliver, InputEvent(generic, ts))
+            self._to_loop(self._deliver, device_id, InputEvent(generic, ts))
 
-    def _on_attach(self) -> None:
-        self._to_loop(_log.info, "input device connected")
+    def _on_attach(self, device: DeviceInfo) -> None:
+        self._to_loop(self._attached, device)
 
-    def _on_detach(self) -> None:
-        self._to_loop(_log.info, "input device disconnected")
+    def _on_detach(self, device_id: int) -> None:
+        self._to_loop(self._detached, device_id)
 
     def _to_loop(self, fn: Callable[..., None], *args: object) -> None:
         loop = self._loop
@@ -114,7 +174,37 @@ class Ch57xDriver:
 
     # --- loop thread ----------------------------------------------------------------------
 
-    def _deliver(self, event: InputEvent) -> None:
+    def _attached(self, device: DeviceInfo) -> None:
+        self._present[device.device_id] = device
+        _log.info("input device connected")
+        self._rematch()
+
+    def _detached(self, device_id: int) -> None:
+        if self._present.pop(device_id, None) is not None:
+            _log.info("input device disconnected")
+            self._rematch()
+
+    def _rematch(self) -> None:
+        devices = list(self._present.values())
+        active: int | None = None
+        ambiguous = False
+        if self._selected is None:
+            if len(devices) == 1:
+                active = devices[0].device_id
+            ambiguous = len(devices) > 1
+        else:
+            found = match(self._selected, [d.identity for d in devices])
+            ambiguous = found.kind == "ambiguous"
+            if found.identity is not None:
+                active = next(d.device_id for d in devices if d.identity == found.identity)
+        if ambiguous and not self._ambiguous:
+            _log.warning("two pads could be the selected one: listening to neither")
+        self._ambiguous = ambiguous
+        self._active = active
+
+    def _deliver(self, device_id: int, event: InputEvent) -> None:
         sink = self._sink
-        if sink is not None and self._debounce.accept(event.input, event.ts):
+        if sink is None or device_id != self._active:
+            return
+        if self._debounce.accept(event.input, event.ts):
             sink.input(event)

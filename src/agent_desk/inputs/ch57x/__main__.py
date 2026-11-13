@@ -9,10 +9,25 @@ import asyncio
 import contextlib
 import sys
 import time
-from collections.abc import Callable
 
+from agent_desk.core.devices import DeviceInfo
 from agent_desk.core.inputs import InputEvent
-from agent_desk.inputs.ch57x.driver import Access, Ch57xDriver, HidBackend, ValueHandler
+from agent_desk.inputs.ch57x.driver import (
+    Access,
+    AttachHandler,
+    Ch57xDriver,
+    DetachHandler,
+    HidBackend,
+    ValueHandler,
+)
+from agent_desk.safe_text import visible
+
+
+def describe(device: DeviceInfo) -> str:
+    identity = device.identity
+    serial = visible(identity.serial, 64) if identity.serial is not None else "-"
+    location = f"0x{identity.location:08x}" if identity.location is not None else "-"
+    return f"device {identity.id_text()} serial {serial} location {location}"
 
 
 class _Printer:
@@ -28,28 +43,38 @@ class _Printer:
         self._last = now
 
 
-class _RawBackend:
-    """Wraps a backend to print every HID value before the mapping sees it."""
+class _ShowingBackend:
+    """Wraps a backend to print each pad that connects and, with `raw`, every HID value."""
 
-    def __init__(self, inner: HidBackend) -> None:
+    def __init__(self, inner: HidBackend, raw: bool) -> None:
         self._inner = inner
+        self._raw = raw
 
     def start(
         self,
         on_value: ValueHandler,
-        on_attach: Callable[[], None],
-        on_detach: Callable[[], None],
+        on_attach: AttachHandler,
+        on_detach: DetachHandler,
     ) -> None:
-        def show(page: int, usage: int, value: int, ts: float) -> None:
-            print(
-                f"raw page=0x{page:02X} usage=0x{usage:02X} value={value} ts={ts:.4f}", flush=True
-            )
-            on_value(page, usage, value, ts)
+        def show(device_id: int, page: int, usage: int, value: int, ts: float) -> None:
+            if self._raw:
+                print(
+                    f"raw page=0x{page:02X} usage=0x{usage:02X} value={value} ts={ts:.4f}",
+                    flush=True,
+                )
+            on_value(device_id, page, usage, value, ts)
 
-        self._inner.start(show, on_attach, on_detach)
+        def attached(device: DeviceInfo) -> None:
+            print(f"connected: {describe(device)}", flush=True)
+            on_attach(device)
+
+        self._inner.start(show, attached, on_detach)
 
     def stop(self) -> None:
         self._inner.stop()
+
+    def enumerate(self) -> list[DeviceInfo]:
+        return self._inner.enumerate()
 
 
 async def _main(raw: bool) -> int:
@@ -58,9 +83,7 @@ async def _main(raw: bool) -> int:
         return 1
     from agent_desk.inputs.ch57x.iokit import IOKitBackend, check_listen_access
 
-    backend: HidBackend = IOKitBackend()
-    if raw:
-        backend = _RawBackend(backend)
+    backend = _ShowingBackend(IOKitBackend(), raw)
     access = check_listen_access()
     print(f"input monitoring: {access.value}", flush=True)
     driver = Ch57xDriver(

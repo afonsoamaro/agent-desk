@@ -4,50 +4,88 @@ from collections.abc import Callable
 
 import pytest
 
+from agent_desk.core.devices import DeviceInfo, Identity
 from agent_desk.core.inputs import InputEvent
 from agent_desk.inputs.ch57x import Access, Ch57xDriver, InputPermissionError
-from agent_desk.inputs.ch57x.driver import ValueHandler, permission_app
+from agent_desk.inputs.ch57x.driver import (
+    AttachHandler,
+    DetachHandler,
+    ValueHandler,
+    permission_app,
+)
 from agent_desk.inputs.ch57x.usages import CONSUMER_PAGE, KEYBOARD_PAGE
+
+PORT_A, PORT_B, PORT_C = 0x01100000, 0x00100000, 0x00200000
+PAD = DeviceInfo(1, Identity(0x1189, 0x8890, location=PORT_A))
+TWIN = DeviceInfo(2, Identity(0x1189, 0x8890, location=PORT_B))
+
+
+def _on_thread(fn: Callable[[], None]) -> None:
+    errors: list[BaseException] = []
+
+    def call() -> None:
+        try:
+            fn()
+        except BaseException as exc:  # a thread would swallow it and the test would pass
+            errors.append(exc)
+
+    t = threading.Thread(target=call)
+    t.start()
+    t.join()
+    if errors:
+        raise errors[0]
 
 
 class FakeBackend:
-    """Stands in for IOKit: tests push values from a thread of their own, like the real one."""
+    """Stands in for IOKit: tests push values from a thread of their own, like the real one.
 
-    def __init__(self) -> None:
+    The devices in `devices` are attached as soon as the driver starts, like a pad that was
+    already plugged in; `plug` and `unplug` change the set while it runs.
+    """
+
+    def __init__(self, devices: tuple[DeviceInfo, ...] = (PAD,)) -> None:
+        self.devices = list(devices)
         self.on_value: ValueHandler | None = None
-        self.on_attach: Callable[[], None] | None = None
-        self.on_detach: Callable[[], None] | None = None
+        self.on_attach: AttachHandler | None = None
+        self.on_detach: DetachHandler | None = None
         self.started = 0
         self.stopped = 0
 
     def start(
         self,
         on_value: ValueHandler,
-        on_attach: Callable[[], None],
-        on_detach: Callable[[], None],
+        on_attach: AttachHandler,
+        on_detach: DetachHandler,
     ) -> None:
         self.on_value, self.on_attach, self.on_detach = on_value, on_attach, on_detach
         self.started += 1
+        for device in self.devices:
+            on_attach(device)
 
     def stop(self) -> None:
         self.stopped += 1
 
-    def press(self, page: int, usage: int, ts: float, value: int = 1) -> None:
-        assert self.on_value is not None
-        errors: list[BaseException] = []
+    def enumerate(self) -> list[DeviceInfo]:
+        return list(self.devices)
 
-        def call() -> None:
-            assert self.on_value is not None
-            try:
-                self.on_value(page, usage, value, ts)
-            except BaseException as exc:  # a thread would swallow it and the test would pass
-                errors.append(exc)
+    def plug(self, device: DeviceInfo) -> None:
+        self.devices.append(device)
+        attach = self.on_attach
+        assert attach is not None
+        _on_thread(lambda: attach(device))
 
-        t = threading.Thread(target=call)
-        t.start()
-        t.join()
-        if errors:
-            raise errors[0]
+    def unplug(self, device: DeviceInfo) -> None:
+        self.devices.remove(device)
+        detach = self.on_detach
+        assert detach is not None
+        _on_thread(lambda: detach(device.device_id))
+
+    def press(
+        self, page: int, usage: int, ts: float, value: int = 1, device: DeviceInfo = PAD
+    ) -> None:
+        on_value = self.on_value
+        assert on_value is not None
+        _on_thread(lambda: on_value(device.device_id, page, usage, value, ts))
 
 
 class Sink:
@@ -60,8 +98,10 @@ class Sink:
         self.threads.add(threading.get_ident())
 
 
-def _driver(access: Access = Access.GRANTED) -> tuple[Ch57xDriver, FakeBackend, Sink]:
-    backend = FakeBackend()
+def _driver(
+    access: Access = Access.GRANTED, devices: tuple[DeviceInfo, ...] = (PAD,)
+) -> tuple[Ch57xDriver, FakeBackend, Sink]:
+    backend = FakeBackend(devices)
     return Ch57xDriver(backend, lambda: access, env={"TERM_PROGRAM": "Warp"}), backend, Sink()
 
 
@@ -202,10 +242,11 @@ def test_unplug_and_replug_keep_delivering_without_a_restart(
         driver, backend, sink = _driver()
         driver.start(sink)
         backend.press(KEYBOARD_PAGE, 0x68, 1.0)
-        assert backend.on_detach is not None and backend.on_attach is not None
-        backend.on_detach()
-        backend.on_attach()
-        backend.press(KEYBOARD_PAGE, 0x6E, 5.0)
+        backend.unplug(PAD)
+        backend.press(KEYBOARD_PAGE, 0x6F, 2.0)  # nothing is plugged in: nothing to read
+        moved = DeviceInfo(7, Identity(0x1189, 0x8890, location=PORT_C))  # another port
+        backend.plug(moved)
+        backend.press(KEYBOARD_PAGE, 0x6E, 5.0, device=moved)
         await _settle()
         assert [e.input for e in sink.events] == ["key1", "key2"]
         driver.stop()
@@ -243,3 +284,185 @@ def test_a_restart_forgets_the_debounce_of_the_previous_run() -> None:
         driver.stop()
 
     asyncio.run(run())
+
+
+# --- selection and identity (FN-08) -------------------------------------------------------
+
+
+def _keys(sink: Sink) -> list[str]:
+    return [e.input for e in sink.events]
+
+
+def test_with_no_selection_the_only_pad_is_listened_to() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver()
+        driver.start(sink)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0)
+        await _settle()
+        assert _keys(sink) == ["key1"]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_with_no_selection_two_identical_pads_are_both_ignored(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver(devices=(PAD, TWIN))
+        driver.start(sink)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0)
+        backend.press(KEYBOARD_PAGE, 0x6E, 2.0, device=TWIN)
+        await _settle()
+        assert sink.events == []
+        backend.unplug(TWIN)  # one pad again: it is the one
+        backend.press(KEYBOARD_PAGE, 0x6E, 3.0)
+        await _settle()
+        assert _keys(sink) == ["key2"]
+        driver.stop()
+
+    with caplog.at_level("WARNING", logger="agent_desk.inputs"):
+        asyncio.run(run())
+    assert caplog.text.count("listening to neither") == 1
+
+
+def test_a_second_identical_pad_plugged_in_later_never_delivers() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver()
+        driver.start(sink)
+        driver.select(PAD.identity)
+        backend.plug(TWIN)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0, device=TWIN)
+        backend.press(KEYBOARD_PAGE, 0x6E, 2.0)
+        await _settle()
+        assert _keys(sink) == ["key2"]  # the selected one, told apart by its location
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_a_pad_of_another_model_never_delivers() -> None:
+    async def run() -> None:
+        other = DeviceInfo(9, Identity(0x1189, 0x8891, location=PORT_B))
+        driver, backend, sink = _driver(devices=(PAD, other))
+        driver.start(sink)
+        driver.select(Identity(0x1189, 0x8890))
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0, device=other)
+        backend.press(KEYBOARD_PAGE, 0x6E, 2.0)
+        await _settle()
+        assert _keys(sink) == ["key2"]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_the_selected_pad_unplugged_and_replugged_on_another_port_delivers_again() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver()
+        driver.start(sink)
+        driver.select(Identity(0x1189, 0x8890))  # what a config with one pad stores
+        backend.unplug(PAD)
+        moved = DeviceInfo(3, Identity(0x1189, 0x8890, location=PORT_B))
+        backend.plug(moved)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0, device=moved)
+        await _settle()
+        assert _keys(sink) == ["key1"]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_selecting_another_identity_switches_live() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver(devices=(PAD, TWIN))
+        driver.start(sink)
+        driver.select(PAD.identity)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0)
+        backend.press(KEYBOARD_PAGE, 0x6E, 2.0, device=TWIN)
+        await _settle()
+        driver.select(TWIN.identity)
+        backend.press(KEYBOARD_PAGE, 0x68, 3.0)
+        backend.press(KEYBOARD_PAGE, 0x6F, 4.0, device=TWIN)
+        await _settle()
+        assert _keys(sink) == ["key1", "key3"]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_a_selection_that_matches_nothing_listens_to_nothing() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver()
+        driver.start(sink)
+        driver.select(Identity(0x1189, 0x8891))
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0)
+        await _settle()
+        assert sink.events == []
+        driver.select(None)  # back to "the only pad"
+        backend.press(KEYBOARD_PAGE, 0x68, 2.0)
+        await _settle()
+        assert _keys(sink) == ["key1"]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_a_value_from_an_unknown_device_is_dropped() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver()
+        driver.start(sink)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0, device=DeviceInfo(99, PAD.identity))
+        await _settle()
+        assert sink.events == []
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_a_selection_made_before_start_is_kept() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver(devices=(PAD, TWIN))
+        driver.select(TWIN.identity)
+        driver.start(sink)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0)
+        backend.press(KEYBOARD_PAGE, 0x6E, 2.0, device=TWIN)
+        await _settle()
+        assert _keys(sink) == ["key2"]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_candidates_list_the_pads_and_mark_the_selected_one() -> None:
+    driver, _, _ = _driver(devices=(PAD, TWIN))
+    found = driver.candidates(TWIN.identity)
+    assert [(c.identity, c.status, c.note) for c in found] == [
+        (PAD.identity, "available", "devices.note.ambiguous"),
+        (TWIN.identity, "selected", None),
+    ]
+    assert {(c.driver, c.role, c.name) for c in found} == {("ch57x", "pad", "CH57x")}
+
+
+def test_candidates_without_a_selection_are_available() -> None:
+    driver, _, _ = _driver()
+    [only] = driver.candidates(None)
+    assert (only.status, only.note) == ("available", None)
+
+
+def test_candidates_keep_the_name_the_device_gives() -> None:
+    named = DeviceInfo(1, PAD.identity, "Macro Pad")
+    driver, _, _ = _driver(devices=(named,))
+    assert driver.candidates(None)[0].name == "Macro Pad"
+
+
+@pytest.mark.parametrize("access", [Access.DENIED, Access.UNKNOWN])
+def test_candidates_without_the_permission_are_unsupported(access: Access) -> None:
+    driver, _, _ = _driver(access)
+    [only] = driver.candidates(PAD.identity)
+    assert (only.status, only.note) == ("unsupported", "devices.note.permission")
+
+
+def test_candidates_start_nothing() -> None:
+    driver, backend, _ = _driver()
+    driver.candidates(None)
+    assert backend.started == 0

@@ -6,20 +6,24 @@ line or a span attribute.
 
 import asyncio
 import contextlib
+import dataclasses
 import json
 import logging
 import os
 import socket
 import sys
 from collections.abc import Mapping, Sequence
+from importlib.metadata import entry_points
 from pathlib import Path
 from typing import cast, get_args
 
 from opentelemetry.trace import Tracer
 
 from agent_desk import paths
+from agent_desk.config import Config, ConfigStore, unknown_views
+from agent_desk.core.devices import DeviceSelector
 from agent_desk.core.events import Decision, Event, EventKind
-from agent_desk.core.inputs import InputDriver
+from agent_desk.core.inputs import GenericInput, InputDriver, InputEvent, InputSink
 from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog
 from agent_desk.daemon.host import ViewHost
@@ -47,6 +51,7 @@ REQUEST_LINE_TIMEOUT = 10.0
 # Slightly above the adapter's 8 MiB payload cap, to leave room for the envelope.
 MAX_LINE_BYTES = 9 * 1024 * 1024
 SHUTDOWN_GRACE = 2.0
+CONFIG_POLL = 1.0
 
 _log = logging.getLogger("agent_desk.daemon")
 _KINDS = frozenset(get_args(EventKind))
@@ -121,6 +126,25 @@ def event_from_wire(line: bytes) -> Event | None:
     return Event(cast(EventKind, kind), *head)
 
 
+class RemapSink:
+    """Sits between the input drivers and the host and applies `[bindings]`.
+
+    It only swaps one generic input for another (the config made the map a permutation), so it
+    can never name an action, and the host's rules (a key acts only on a request a display
+    accepted a frame for, the quiet window) apply to what comes out of it.
+    """
+
+    def __init__(self, target: InputSink) -> None:
+        self._target = target
+        self.acting: Mapping[GenericInput, GenericInput] = Config().binding_map()
+
+    def input(self, event: InputEvent) -> None:
+        acting = self.acting.get(event.input, event.input)
+        self._target.input(
+            event if acting == event.input else dataclasses.replace(event, input=acting)
+        )
+
+
 class Daemon:
     def __init__(
         self,
@@ -133,6 +157,8 @@ class Daemon:
         tracer: Tracer | None = None,
         web_port: int | None = None,
         drivers: Sequence[InputDriver] = (),
+        config_path: Path | None = None,
+        config_poll: float = CONFIG_POLL,
     ) -> None:
         e = os.environ if env is None else env
         self._runtime_dir = runtime_dir
@@ -152,6 +178,12 @@ class Daemon:
         self._web_port = web_port_from(e) if web_port is None else web_port
         self._web: VirtualDisplayServer | None = None
         self._drivers = tuple(drivers)
+        self._inputs = RemapSink(self.host)
+        # No path: the defaults, and no file is read (tests never touch the user's config).
+        self._config_store = None if config_path is None else ConfigStore(config_path, self._uid)
+        self._config_poll = config_poll
+        self._config_task: asyncio.Task[None] | None = None
+        self.config = Config()
         self._server: asyncio.Server | None = None
         self._sock: socket.socket | None = None
         self._socket_ino: int | None = None
@@ -171,13 +203,51 @@ class Daemon:
         )
         self._host_task = asyncio.create_task(self.host.run())
         await self._start_web()
+        self._poll_config(first=True)  # before the drivers: the selection is known when they start
         self._start_inputs()
+        if self._config_store is not None:
+            self._config_task = asyncio.create_task(self._watch_config())
+
+    def _poll_config(self, *, first: bool = False) -> None:
+        store = self._config_store
+        if store is None:
+            return
+        changed = store.poll()
+        if store.new_error and store.error is not None:
+            reason = store.error.message(store.path, self._locale)
+            key = "config.invalidDefaults" if first else "config.invalidKept"
+            print(t(key, self._locale, reason=reason), file=sys.stderr)
+        if changed:
+            self._apply_config(store.current)
+            if not first:
+                _log.info("config reloaded")
+
+    def _apply_config(self, config: Config) -> None:
+        """What a reload changes today: the selected pad and the bindings. The other settings
+        are published on `self.config` for the issues that use them."""
+        self.config = config
+        self._inputs.acting = config.binding_map()
+        pad = config.devices.get("pad")
+        for driver in self._drivers:
+            if isinstance(driver, DeviceSelector):
+                driver.select(pad)
+        installed = frozenset(e.name for e in entry_points(group="agent_desk.views"))
+        if unknown_views(config, installed):
+            _log.warning("config enables a view that is not installed")
+
+    async def _watch_config(self) -> None:
+        while True:
+            await asyncio.sleep(self._config_poll)
+            try:
+                self._poll_config()
+            except Exception:
+                _log.warning("config check failed")
 
     def _start_inputs(self) -> None:
         """Start the input drivers. Never fatal: the page and the hooks do not depend on a pad."""
         for driver in self._drivers:
             try:
-                driver.start(self.host)
+                driver.start(self._inputs)
             except InputPermissionError as exc:
                 _log.warning("input driver unavailable: permission")
                 print(t("input.permissionMissing", self._locale, app=exc.app), file=sys.stderr)
@@ -213,6 +283,11 @@ class Daemon:
 
     async def stop(self) -> None:
         self._stopped.set()
+        if self._config_task is not None:
+            self._config_task.cancel()  # first: a reload must not reach a driver that is stopping
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._config_task
+            self._config_task = None
         for driver in self._drivers:
             driver.stop()  # first: a key must not reach a host that is shutting down
         if self._web is not None:
