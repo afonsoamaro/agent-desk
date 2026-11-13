@@ -173,5 +173,7 @@
   "devices.status.unsupported": "unsupported",
   "devices.note.permission": "no Input Monitoring permission",
   "devices.note.ambiguous": "another identical device is connected: select one by its location",
-  "config.invalidDefaults": "The config cannot be used: {reason} Running with the default settings until it is fixed."
+  "config.invalidDefaults": "The config cannot be used: {reason} Running with the default settings until it is fixed.",
+  "approval.knob.always": "always",
+  "approval.knob.cancel": "cancel"
 }

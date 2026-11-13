@@ -10,6 +10,7 @@ from agent_desk.core.inputs import GenericInput, InputDriver, InputEvent, InputS
 from agent_desk.theme import get_theme
 from agent_desk.views.contract import (
     Action,
+    AlwaysAllow,
     BaseLiveView,
     Bindings,
     Consumed,
@@ -111,9 +112,29 @@ def test_events_and_actions_cannot_be_changed() -> None:
     assert Step(1) != Step(-1)
 
 
-def test_every_action_is_one_of_the_four() -> None:
-    actions: list[Action] = [Decide("a", "k", "deny"), Defer("a"), Step(-1), Consumed()]
-    assert len({type(a) for a in actions}) == 4
+def test_every_action_is_one_of_the_five() -> None:
+    actions: list[Action] = [
+        Decide("a", "k", "deny"),
+        AlwaysAllow("a", "k", 0, "0123456789abcdef"),
+        Defer("a"),
+        Step(-1),
+        Consumed(),
+    ]
+    assert len({type(a) for a in actions}) == 5
+
+
+def test_always_allow_is_frozen_and_comparable_and_carries_no_rule() -> None:
+    action = AlwaysAllow("a", "k", 0, "0123456789abcdef")
+    assert action == AlwaysAllow("a", "k", 0, "0123456789abcdef")
+    assert action != AlwaysAllow("a", "k", 1, "0123456789abcdef")
+    with pytest.raises(FrozenInstanceError):
+        action.suggestion = 1  # type: ignore[misc]
+    assert set(AlwaysAllow.__slots__) == {"request_id", "request_key", "suggestion", "digest"}
+
+
+def test_the_new_contract_fields_default_so_old_callers_keep_working() -> None:
+    assert _request(1).suggestions is None
+    assert ViewState(QueueSnapshot(), THEME).monotonic == 0.0
 
 
 def test_the_queue_snapshot_is_one_based_and_bounded() -> None:

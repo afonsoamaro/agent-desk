@@ -5,11 +5,16 @@ and turns an input into an `Action`. It never touches the queue, the broker or a
 cannot answer a request by itself: the host is the only code that turns an `Action` into a
 decision. A view draws its own binding strip from `bindings(state)`, so the strip on screen and
 the keys that work cannot disagree.
+
+Actions that decide (`Decide`, `AlwaysAllow`, `Defer`) name the request the view drew. The host
+runs one only when a display accepted a frame of that request with the strip the view reported
+before the input, and an `AlwaysAllow` names a suggestion by position and digest: the host takes
+the entry itself from the broker, so a view can never compose a rule.
 """
 
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 
 from agent_desk.core.inputs import GenericInput
 from agent_desk.i18n import t
@@ -33,6 +38,8 @@ class RequestInfo:
     tool_name: str
     tool_input: dict[str, object]
     age_seconds: int
+    # The permission updates the agent suggested, as a copy (a view cannot change the broker's).
+    suggestions: tuple[dict[str, object], ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,9 +61,13 @@ class QueueSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class ViewState:
+    """`monotonic` is the host's clock in seconds, for a view's timeouts: a view never reads a
+    clock itself, so it stays a function of its state."""
+
     queue: QueueSnapshot
     theme: Theme
     loc: str | None = None
+    monotonic: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +77,20 @@ class Decide:
     request_id: str
     request_key: str
     behavior: Literal["allow", "deny"]
+
+
+@dataclass(frozen=True, slots=True)
+class AlwaysAllow:
+    """Allow one request and accept one of its suggested permission updates. `suggestion` is its
+    position in the request's suggestions and `digest` the `input_digest` of the entry the view
+    drew; the host sends the broker's copy only when both still match."""
+
+    behavior: ClassVar[Literal["allow"]] = "allow"  # a rule is only ever accepted with an allow
+
+    request_id: str
+    request_key: str
+    suggestion: int
+    digest: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +113,7 @@ class Consumed:
     and the knob is not used to switch views."""
 
 
-Action = Decide | Defer | Step | Consumed
+Action = Decide | AlwaysAllow | Defer | Step | Consumed
 
 
 @dataclass(frozen=True, slots=True)

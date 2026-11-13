@@ -25,3 +25,4 @@ class ApprovalModel:
     scroll: int = 0
     suggestion: tuple[str, ...] | None = None
     confirming: bool = False
+    offer: bool = False  # the request has a rule that can be always allowed

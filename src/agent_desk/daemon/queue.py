@@ -5,8 +5,16 @@ the queue adds navigation, tells a late answer from an unknown one, and writes o
 every way a request can end, by observing the broker (so no path escapes the log).
 
 Like the broker, the queue never decides anything: `resolve` forwards a caller's decision to
-`Broker.decide` unchanged, and every other way out completes the request with no decision.
-Log records are built from a fixed list of fields; the raw tool input is never copied.
+`Broker.decide` unchanged, and every other way out completes the request with no decision. The one
+thing it refuses is a permission update that the agent did not suggest for that very request, or
+that is not offerable: whoever decides (the console or a decision source), a rule can only be one
+of the request's own suggestions, echoed whole, on `allow`, and only of the kinds that grant what
+their words say (`core.events.offerable`).
+
+Log records are built from a fixed list of fields; the raw tool input is never copied. An accepted
+rule is logged as a summary (type, behavior, destination, mode, tool names, a count of
+directories, a digest), never the rule's content or its paths: for a shell command the suggested
+rule can be the whole command.
 
 Anything that watches the queue (the view host) subscribes with `subscribe_changes` and is told,
 with no arguments, after a request is added, after any request completes, and after the cursor
@@ -21,11 +29,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
-from agent_desk.core.events import Decision, Event, input_digest
+from agent_desk.core.events import Decision, Event, input_digest, is_acceptable
 from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog, utc_now
 
-Resolution = Literal["decided", "late", "unknown", "mismatch"]
+Resolution = Literal["decided", "late", "unknown", "mismatch", "refused"]
+_SHORT = 64
+_MAX_TOOLS = 8
 
 _log = logging.getLogger("agent_desk.queue")
 
@@ -55,6 +65,44 @@ class _Seen:
         event = pending.event
         digest = input_digest(event.tool_input) if event.tool_input is not None else None
         return cls(event.agent, event.session_id, event.cwd, event.tool_name, digest)
+
+
+def _short(value: object) -> str | None:
+    return value if isinstance(value, str) and len(value) <= _SHORT else None
+
+
+def _rule_summary(entry: object) -> dict[str, object] | None:
+    """What the log keeps of a permission update: enough to find it in the settings file Claude
+    Code wrote, nothing that can hold a command or a path."""
+    if not isinstance(entry, dict):
+        return None
+    rules = entry.get("rules")
+    tools = sorted(
+        {
+            tool
+            for rule in (rules if isinstance(rules, list) else [])
+            if isinstance(rule, dict) and (tool := _short(rule.get("toolName"))) is not None
+        }
+    )[:_MAX_TOOLS]
+    directories = entry.get("directories")
+    try:
+        digest: str | None = input_digest(entry)
+    except TypeError, ValueError:
+        digest = None
+    return {
+        "type": _short(entry.get("type")),
+        "behavior": _short(entry.get("behavior")),
+        "destination": _short(entry.get("destination")),
+        "mode": _short(entry.get("mode")),
+        "tools": tools,
+        "directories": len(directories) if isinstance(directories, list) else None,
+        "digest": digest,
+    }
+
+
+def _first_rule(decision: Decision | None) -> dict[str, object] | None:
+    updates = None if decision is None else decision.updated_permissions
+    return _rule_summary(updates[0]) if updates else None
 
 
 def _classify(outcome: str, released_by: str) -> tuple[str | None, str, str]:
@@ -120,6 +168,13 @@ class ApprovalQueue:
         if decision.request_key != pending.request_key:
             self._log_attempt(_Seen.of(pending), decision, "key_mismatch")
             return "mismatch"
+        if decision.updated_permissions is not None and not (
+            decision.behavior == "allow"
+            and is_acceptable(decision.updated_permissions, pending.event.suggestions)
+        ):
+            _log.warning("decision refused: the rule is not a suggestion of that request")
+            self._log_attempt(_Seen.of(pending), decision, "rule_mismatch")
+            return "refused"
         self.broker.decide(pending_id, decision)
         return "decided"
 
@@ -195,6 +250,7 @@ class ApprovalQueue:
         by: str,
         reason: str,
         latency_ms: int | None,
+        rule: dict[str, object] | None = None,
     ) -> None:
         self._log.append(
             {
@@ -208,10 +264,15 @@ class ApprovalQueue:
                 "by": by,
                 "reason": reason,
                 "latency_ms": latency_ms,
+                "rule": rule,
             }
         )
 
     def _log_attempt(self, seen: _Seen | None, decision: Decision, reason: str) -> None:
+        if decision.updated_permissions is not None:
+            label = "always_allow"
+            self._write(seen, label, decision.by, reason, None, _first_rule(decision))
+            return
         self._write(seen, decision.behavior, decision.by, reason, None)
 
     def _on_complete(self, pending: Pending, outcome: str, released_by: str) -> None:
@@ -219,7 +280,15 @@ class ApprovalQueue:
         latency = 0 if started is None else round((self._mono() - started) * 1000)
         seen = _Seen.of(pending)
         decision, by, reason = _classify(outcome, released_by)
-        self._write(seen, decision, by, reason, latency)
+        given = (
+            pending.future.result()
+            if pending.future.done() and not pending.future.cancelled()
+            else None
+        )
+        rule = _first_rule(given) if outcome == "allow" else None
+        if rule is not None:
+            decision = "always_allow"
+        self._write(seen, decision, by, reason, latency, rule)
         self._seen[pending.id] = seen
         while len(self._seen) > TOMBSTONES:
             self._seen.popitem(last=False)

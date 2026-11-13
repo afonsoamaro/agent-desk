@@ -188,5 +188,42 @@ Claude Code sends `permission_suggestions` with a request (for example, an allow
 - Decision sources sending always-allow (FN-16 gets the queue check for free; designing their API is FN-16's job).
 - Page HTML, the page script and its token handling.
 
+## Facts confirmed
+Read on 2026-11-13 in the Claude Code hooks reference (PermissionRequest section), read only:
+
+- `permission_suggestions` is optional and holds permission update entries; `updatedPermissions` takes the same entries, on `allow` only. The reference says a hook can echo one of the suggestions it received as its own `updatedPermissions`.
+- Entry types: `addRules`, `replaceRules`, `removeRules` (each with `rules` as `{toolName, ruleContent?}`, `behavior` `allow`/`deny`/`ask`, `destination`), `setMode` (`mode`, `destination`), `addDirectories` and `removeDirectories` (`directories` as path strings, `destination`). This matches `format_suggestion` and the plan's `offerable`.
+- Destinations: `session` (memory only), `localSettings`, `projectSettings`, `userSettings`. The four in the plan.
+- Modes: `default`, `auto`, `acceptEdits`, `dontAsk`, `bypassPermissions`, `plan`, `manual`. `auto`, `dontAsk` and `bypassPermissions` widen what runs without asking, so `offerable` keeps only `acceptEdits` as planned.
+- The array is not the exact list of options the terminal dialog shows: some dialogs ignore it and some hide options whose suggestion stays in it. The console offers what the array holds, filtered by `offerable`; it does not try to mirror the terminal dialog.
+- An allow rule for an MCP tool must leave `ruleContent` out, or it matches nothing. Nothing to change: the console only echoes what Claude Code suggested.
+- A hook `allow` does not override a matching deny rule (deny and ask rules are still evaluated).
+
+## Gate decisions
+Asked on 2026-11-13 with the renders of both variants and the confirmation frame, in landscape and portrait, `en` and `pt-BR`:
+
+- **Where the hint goes: B, the strip's knob hint.** Once the end of the card is on screen and the request has an offerable suggestion, the hint reads `◀▶ next · ● always` (`◀▶ · ●` when the strip is too narrow, as in portrait). There is no card line, so the `approval.offer` key and `model.offer` drawing a line are dropped; the catalog gains `approval.knob.always` instead.
+- **The sequence is kept** as written under Architecture Decisions.
+- **The confirmation's strip says what the knob does there:** `◀▶ cancel` (`approval.knob.cancel`), since rotating only cancels.
+
+What B changes in the plan:
+- `approval_bindings(*, has_request, confirming, offered, loc)`: `offered` adds the always hint; `confirming` uses the cancel hint.
+- The strip's height can depend on its hint, and the card's height on the strip, so `render_frame` draws in two passes when `model.offer` is set and it is not confirming: first with the plain hint; when that leaves nothing hidden below, again with the always hint, kept only if it still leaves nothing hidden. `RenderedFrame` gains `offered: bool`, true only when the frame on screen shows the always hint.
+- `live.py` keeps `self._offered` from the last frame: `bindings` reports `offered` from it, and the knob press opens the confirmation only when the last frame drawn showed the hint. So the press that opens it is still one made after the whole command and the hint were on screen.
+- The mock frame `offer` is the `short` request with `offer=True`, so the preview shows the always hint on the strip.
+
+## Execution notes
+- **Checkpoint after step 3**: `check` green (1660 tests), shown to the owner with the contract diff and the list of defences, approved before the view, the hook and the page.
+- **`AlwaysAllow.behavior`** is a class constant (`"allow"`) and the host builds the decision from it. An existing guard test forbids any daemon module from writing `Decision(..., "allow", ...)` as a literal; keeping the literal in the view contract keeps that guard meaningful.
+- **`offerable` is checked in every layer, not only the view** (owner decision during execution, after an automated security review raised it). It moved to `core/events.py` next to `is_suggested`, and `is_acceptable(updated, suggestions)` (one suggested entry that is offerable) is what the queue and the hook call; the host checks `offerable` in `_suggestion_of`. So a `setMode bypassPermissions` that Claude Code suggests can never be accepted, even through a bug in one layer. Decision sources (FN-16) inherit the same limit through the queue.
+- **`offerable` also refuses an entry or a rule with a field the frame does not show** (only `type`, `rules`, `behavior`, `destination`; `mode`; `directories`; and `toolName`, `ruleContent` per rule). The plan listed the required fields; refusing extra ones follows its own rule that what is accepted is what was shown.
+- **The hint is on the strip** (gate decision B), drawn in two passes as described under Gate decisions. In `pt-BR` portrait the keys leave no room even for `◀▶ · ●`, so the strip takes two rows and shows the full hint; this is `draw_strip`'s normal behavior and reads well.
+- **The confirmation's knob hint is `◀▶ cancel`** (gate decision).
+- **The overflow hint** in `pt-BR` and `es` now says to press the knob, not turn it.
+- **The page needed no change**: its third key shows as unused (`Key 3: not in use`) during the confirmation.
+- **Mutation pass**: 26 mutations, all caught. A first run caught 22 of 23; the survivor (the `bool` index guard) passed for the wrong reason, because the test's digest did not match the entry the bool would point at. The test now uses a matching digest. Then 4 more for the per-layer `offerable` checks (host, queue, hook) and the strengthened bool test, all caught.
+- **Manual check** on the real pad and the page, through the real daemon in a scratch runtime folder, the hook fed generic payloads (`touch notes.txt`), nothing written to any Claude Code settings: the strip showed `◀▶ próximo · ● sempre`; the knob press opened the confirmation with the rule and its destination; key 2 went back; key 1 then printed a plain `allow` (log `allow`, `rule: null`). With a fresh request, knob press, a second, key 1: the hook printed `updatedPermissions` equal to the payload's entry, and the log has `always_allow` with the rule summary and no command text. Knob press and 16 s: the confirmation closed by itself and key 2 denied (`deny`, `rule: null`). A request with `permission_suggestions: null`: no `● sempre`, and the knob press opened nothing.
+- The exhaustive sequence tests take about 40 s of the suite, because every press draws real frames.
+
 ## Checkpoint
 - `Checkpoint: sim`, after step 3. This changes the shared view contract (`RequestInfo`, `ViewState`, the `Action` union that every view and the host speak) and the host's decision rule (a decision now needs the request and the strip on screen), and it is the security core of the issue (provenance from the broker, the queue check). Stop there, run `check` once, and show the owner the contract diff and the list of defences with their tests before the view, the hook and the page are built on them.

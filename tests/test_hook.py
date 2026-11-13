@@ -281,6 +281,76 @@ def test_a_reply_that_does_not_match_the_request_is_ignored(
         assert (result.code, result.out) == (0, "")
 
 
+SUGGESTED: dict[str, object] = json.loads(_payload("permission_request_bash"))[
+    "permission_suggestions"
+][0]
+
+
+def _reply_with(behavior: str, updated: object) -> Callable[[dict[str, object]], bytes]:
+    def reply(request: dict[str, object]) -> bytes:
+        event = request["event"]
+        assert isinstance(event, dict)
+        decision = {
+            "request_key": event["request_key"],
+            "behavior": behavior,
+            "by": "console",
+            "updated_permissions": updated,
+        }
+        return json.dumps({"v": 1, "decision": decision}).encode() + b"\n"
+
+    return reply
+
+
+def test_an_allow_with_the_suggested_rule_reaches_claude_code() -> None:
+    with short_dir() as base:
+        path = _rogue_server(base, _reply_with("allow", [SUGGESTED]))
+        result = _hook("PermissionRequest", _payload("permission_request_bash"), path)
+        out = json.loads(result.out)
+        decision = out["hookSpecificOutput"]["decision"]
+        assert decision["behavior"] == "allow"
+        assert decision["updatedPermissions"] == [SUGGESTED]
+
+
+WIDER = {**SUGGESTED, "rules": [{"toolName": "Bash", "ruleContent": "rm -rf *"}]}
+
+
+@pytest.mark.parametrize(
+    ("behavior", "updated", "payload_suggestions"),
+    [
+        ("allow", [WIDER], None),  # the rule was changed
+        ("allow", [{**SUGGESTED, "destination": "userSettings"}], None),
+        ("allow", [SUGGESTED, SUGGESTED], None),  # two entries
+        ("allow", [], None),
+        ("allow", "all", None),
+        ("deny", [SUGGESTED], None),  # updates only go with allow
+        ("allow", [SUGGESTED], "null"),  # Claude Code suggested nothing
+        ("allow", [SUGGESTED], "absent"),
+    ],
+)
+def test_a_rule_that_claude_code_did_not_suggest_to_this_hook_prints_nothing(
+    behavior: str, updated: object, payload_suggestions: str | None
+) -> None:
+    payload = json.loads(_payload("permission_request_bash"))
+    if payload_suggestions == "null":
+        payload["permission_suggestions"] = None
+    elif payload_suggestions == "absent":
+        del payload["permission_suggestions"]
+    with short_dir() as base:
+        path = _rogue_server(base, _reply_with(behavior, updated))
+        result = _hook("PermissionRequest", json.dumps(payload).encode(), path)
+        assert (result.code, result.out) == (0, "")
+
+
+def test_a_suggested_mode_that_is_not_offerable_prints_nothing() -> None:
+    bypass = {"type": "setMode", "mode": "bypassPermissions", "destination": "session"}
+    payload = json.loads(_payload("permission_request_bash"))
+    payload["permission_suggestions"] = [bypass]
+    with short_dir() as base:
+        path = _rogue_server(base, _reply_with("allow", [bypass]))
+        result = _hook("PermissionRequest", json.dumps(payload).encode(), path)
+        assert (result.code, result.out) == (0, "")
+
+
 def _send_raw(path: Path, data: bytes, *, read: bool = False) -> bytes:
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(5)

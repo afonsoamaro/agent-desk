@@ -4,8 +4,11 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from agent_desk.core.events import offerable
 from agent_desk.i18n import t
 from agent_desk.views.approval.model import ApprovalModel, BodyKind
+
+__all__ = ["build_model", "describe_tool", "format_age", "format_suggestion", "offerable"]
 
 _DESTINATIONS = {
     "session": "approval.dest.session",

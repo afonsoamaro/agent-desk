@@ -1,0 +1,35 @@
+{
+  "issue": "FN-12",
+  "verdict": "approved",
+  "score": 94,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 25,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 8,
+    "guidelines": 9,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 45.03,
+    "verification_usd": 0.84,
+    "total_usd": 45.87
+  },
+  "time": {
+    "wall_clock_min": 984,
+    "active_min": 157
+  },
+  "interactions": {
+    "user_messages": 8
+  },
+  "notes": "Human gate (hint variant B), checkpoint after step 3, offerable moved to every layer by owner decision, manual check on the real pad and page. Mutation pass 26/26. Wall clock includes the owner's absence overnight. Checks run with LANG=en_US.UTF-8 (FN-19)."
+}

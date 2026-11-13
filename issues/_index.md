@@ -35,7 +35,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-09 | `remap`: pad keys that never reach other apps | planned | FN-02, FN-08 |
 | FN-10 | `setup`: interactive device selection | planned | FN-08, FN-09, PP-03 |
 | FN-11 | `install-hooks` / `uninstall-hooks` (security) | done | FN-04 |
-| FN-12 | "Always allow" with two-step confirmation (security) | planned | FN-06, FN-17 |
+| FN-12 | "Always allow" with two-step confirmation (security) | done | FN-06, FN-17 |
 | FN-13 | Usage view from local transcripts | planned | FN-06, PP-02, FN-08 |
 | FN-14 | Turing 3.5" display driver (experimental on macOS) | planned | FN-06, FN-08, FN-10 |
 | FN-15 | `service`: run at login on macOS | planned | FN-04, FN-02 |

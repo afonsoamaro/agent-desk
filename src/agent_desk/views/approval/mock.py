@@ -1,5 +1,7 @@
 """Mock data for the approval frames. Raw tool inputs go through the real formatter."""
 
+from dataclasses import replace
+
 from agent_desk.views.approval.content import build_model, format_suggestion
 from agent_desk.views.approval.model import ApprovalModel
 
@@ -109,6 +111,7 @@ def mock_models(loc: str | None = None) -> dict[str, ApprovalModel | None]:
             },
         ),
         "mcp": _model(3, 3, 3725, "mcp__tracker__create_issue", _MCP_INPUT),
+        "offer": replace(short, offer=True),
         "always-allow": confirm,
         "empty": None,
     }

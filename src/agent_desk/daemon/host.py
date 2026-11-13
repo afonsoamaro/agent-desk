@@ -1,13 +1,19 @@
 """The view host: runs the views, routes inputs to the active one, keeps the displays current.
 
 The host never decides anything. An input becomes a decision only when the active view returns a
-`Decide` for it, and `_execute` is the one place that turns it into a `Decision`. A queue change,
-a tick, a preemption or a display attached can never resolve a request.
+`Decide` or an `AlwaysAllow` for it, and `_execute` is the one place that turns it into a
+`Decision`. A queue change, a tick, a preemption or a display attached can never resolve a
+request.
 
-A decision is only taken for a request that a display has actually accepted. A frame that was
-drawn but never reached a screen (every push failed) shows the user nothing, so a key must not
-act on it. A view that raises is disabled for the rest of the run and replaced by the error frame,
-and a display that raises is skipped. Neither stops the host and neither answers a request: the
+A decision is only taken for what a display has actually accepted: the request the action names,
+with the keys the view reported just before the input. A frame that was drawn but never reached a
+screen (every push failed) shows the user nothing, so a key must not act on it, and a key 1 that
+means CONFIRM must not act while the screen still shows ALLOW, or the other way round. An
+`AlwaysAllow` names a suggestion by position and digest only: the entry sent is the broker's own
+copy of what the agent suggested, never anything a view handed over.
+
+A view that raises is disabled for the rest of the run and replaced by the error frame, and a
+display that raises is skipped. Neither stops the host and neither answers a request: the
 hook falls through to the terminal at the wait limit. Logs hold fixed text, the error id and the
 exception class, never an exception message (it can carry a command).
 
@@ -19,6 +25,7 @@ rotation is never dropped. See docs/decisions/0002-quiet-after-screen-change.md.
 """
 
 import asyncio
+import copy
 import hashlib
 import logging
 import time
@@ -27,12 +34,13 @@ from collections.abc import Callable, Hashable, Mapping
 from PIL import Image, ImageChops
 
 from agent_desk.core.displays import Box, Display
-from agent_desk.core.events import Decision
+from agent_desk.core.events import Decision, input_digest, offerable
 from agent_desk.core.inputs import GenericInput, InputEvent
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.theme import Mode, get_theme
 from agent_desk.views.contract import (
     Action,
+    AlwaysAllow,
     Bindings,
     Decide,
     Defer,
@@ -149,13 +157,23 @@ class ViewHost:
         name = self._active
         if name is None:
             return
+        view, state = self._views[name], self._state()
         try:
-            action = self._views[name].on_input(event.input, self._state())
+            keys = view.bindings(state).keys  # before the input: what the strip on screen said
+        except Exception as exc:
+            self._disable(name, "bindings", exc)
+            self.refresh()
+            return
+        try:
+            action = view.on_input(event.input, state)
         except Exception as exc:
             self._disable(name, "on_input", exc)
             self.refresh()
             return
-        if isinstance(action, Decide | Defer) and action.request_id not in self._on_screen():
+        if (
+            isinstance(action, Decide | AlwaysAllow | Defer)
+            and (action.request_id, keys) not in self._shown_pairs()
+        ):
             _log.info("decision refused: no display shows that request")
         elif action is not None:
             self._execute(action)
@@ -174,10 +192,40 @@ class ViewHost:
             self._queue.resolve(
                 action.request_id, Decision(action.request_key, action.behavior, "console")
             )
+        elif isinstance(action, AlwaysAllow):
+            entry = self._suggestion_of(action)
+            if entry is None:
+                _log.info("always allow refused: not a suggestion of that request")
+                return
+            self._queue.resolve(
+                action.request_id,
+                Decision(
+                    action.request_key, action.behavior, "console", updated_permissions=[entry]
+                ),
+            )
         elif isinstance(action, Defer):
             self._queue.defer(action.request_id)
         elif isinstance(action, Step):
             self._queue.next() if action.delta > 0 else self._queue.previous()
+
+    def _suggestion_of(self, action: AlwaysAllow) -> dict[str, object] | None:
+        """The broker's copy of the suggestion the action names, if position and digest match."""
+        pending = self._queue.broker.get(action.request_id)
+        if pending is None or pending.request_key != action.request_key:
+            return None
+        suggestions = pending.event.suggestions
+        index = action.suggestion
+        if suggestions is None or type(index) is not int or not 0 <= index < len(suggestions):
+            return None
+        entry = suggestions[index]
+        if not offerable(entry):
+            return None  # suggested, but not a kind a press may ever accept
+        try:
+            if not isinstance(entry, dict) or input_digest(entry) != action.digest:
+                return None
+        except TypeError, ValueError:
+            return None
+        return copy.deepcopy(entry)
 
     def _switch(self, delta: int) -> None:
         if self._active is None or len(self._order) < 2:
@@ -241,10 +289,15 @@ class ViewHost:
                 p.event.tool_name or "",
                 dict(p.event.tool_input or {}),
                 max(0, (now - p.submitted_ns) // _NS),
+                # a copy: a view that changed what it was given cannot change what is sent
+                None
+                if p.event.suggestions is None
+                else tuple(copy.deepcopy(s) for s in p.event.suggestions),
             )
             for p in self._queue.broker.pending()
         )
-        return ViewState(QueueSnapshot(requests, self._queue.index()), self._theme, self._loc)
+        snapshot = QueueSnapshot(requests, self._queue.index())
+        return ViewState(snapshot, self._theme, self._loc, monotonic=self._mono())
 
     def _apply_focus(self, state: ViewState) -> None:
         focus = None
@@ -283,9 +336,10 @@ class ViewHost:
 
     # --- drawing ---------------------------------------------------------------------------
 
-    def _on_screen(self) -> set[str]:
-        """The requests a display has accepted a frame for: the only ones a key may act on."""
-        return {shown[0] for shown in self._presented.values() if shown is not None}
+    def _shown_pairs(self) -> set[Shown]:
+        """(request, keys) that a display has accepted a frame for: the only things a key may act
+        on."""
+        return {shown for shown in self._presented.values() if shown is not None}
 
     def _keys(self, state: ViewState) -> tuple[Binding, ...] | None:
         if self._error is not None or self._active is None:
