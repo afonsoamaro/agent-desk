@@ -99,7 +99,9 @@ agent-desk uninstall-hooks
 
 Every way a permission request can end appends one line to `decisions-YYYY-MM.jsonl` in the data directory (`$XDG_DATA_HOME/agent-desk`, or `~/.local/share/agent-desk`). A new file starts each month (UTC); nothing is deleted. The directory is created with mode 0700 and the files with 0600.
 
-Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `decision` (`allow`, `deny`, `pass`, or `null` when the terminal answered and the log cannot tell which), `by` (`console`, `source`, `terminal`, `system`), `reason` and `latency_ms`. The `reason` is one of `decided`, `deferred`, `terminal`, `abandoned`, `stopped`, `timeout`, `shutdown`, `capacity`, and, for answers that arrived too late or for the wrong request, `late`, `unknown_key` and `key_mismatch`.
+Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `decision` (`allow`, `always_allow`, `deny`, `pass`, or `null` when the terminal answered and the log cannot tell which), `by` (`console`, `source`, `terminal`, `system`), `reason`, `latency_ms` and `rule`. The `reason` is one of `decided`, `deferred`, `terminal`, `abandoned`, `stopped`, `timeout`, `shutdown`, `capacity`, and, for answers that arrived too late, for the wrong request or with a rule that was not suggested, `late`, `unknown_key`, `key_mismatch` and `rule_mismatch`.
+
+`rule` is `null` except on an `always_allow` line, where it summarises the accepted rule: `type`, `behavior`, `destination`, `mode`, `tools` (the tool names), `directories` (a count) and `digest` (the same kind of hash as `input_hash`, of the whole rule, to find it in the settings file Claude Code wrote). It never holds the rule's content or a directory path: for a shell command, the rule Claude Code suggests can be the whole command.
 
 The raw tool input is never written: `input_hash` is the first 16 hex characters of the SHA-256 of the canonical input, useful to correlate repeated requests. It is not a secret (a short command can be recovered from it by brute force), which is why the file is private. A write failure is logged once and never changes a decision.
 
@@ -175,17 +177,27 @@ option = "value"
 
 The engine talks to three kinds of plugin through small contracts, so a new screen or a new pad never touches the queue.
 
-- **A view** (`agent_desk.views.contract.LiveView`) draws a frame for a given size from a read-only snapshot of the queue (`render`), says what each key does (`bindings`), turns an input into an action (`on_input`), says when it must take the screen (`wants_focus`) and summarises what its frame depends on (`state_key`, so the host draws again only when it changes). A view draws its own binding strip from `bindings`, so the strip and the keys cannot disagree. It never touches the queue: it returns an action (`Decide`, `Defer`, `Step` or `Consumed`) and the view host is the only code that turns one into a decision.
+- **A view** (`agent_desk.views.contract.LiveView`) draws a frame for a given size from a read-only snapshot of the queue (`render`), says what each key does (`bindings`), turns an input into an action (`on_input`), says when it must take the screen (`wants_focus`) and summarises what its frame depends on (`state_key`, so the host draws again only when it changes). A view draws its own binding strip from `bindings`, so the strip and the keys cannot disagree. It never touches the queue: it returns an action (`Decide`, `AlwaysAllow`, `Defer`, `Step` or `Consumed`) and the view host is the only code that turns one into a decision. `AlwaysAllow` names one of the request's suggested rules by position and digest; the host sends its own copy of that suggestion, never anything the view built.
 - **A display** (`agent_desk.core.displays.Display`) has a size (already rotated), says whether it takes partial updates, and receives `push(image, region)`: the whole frame and the box that changed.
 - **An input driver** (`agent_desk.core.inputs.InputDriver`) turns a device into the six generic inputs (`key1`, `key2`, `key3`, `knob_press`, `knob_cw`, `knob_ccw`) and hands them to a sink.
 
 The host draws one frame per display at that display's own size, only when something changed, and sends only the changed box to a display that takes parts. A request that arrives takes the screen and the previous view returns when the queue empties. A view that raises is disabled and replaced by the error frame, and a display that raises is skipped: neither stops the host, and neither answers a request.
 
-A key acts on the request that was **drawn**, not on the one that is current when the key arrives. If the terminal answers that request first, the key is refused as late instead of landing on whatever replaced it. A key only acts on a request a display has actually accepted a frame for: with no display attached, or when every push fails, no key decides anything, and a frame nobody accepted is tried again at the next refresh. After the screen changes (a new request, or new keys on the strip), the keys and the knob press are dropped until the user has been quiet for 0.3 s, and a dropped input restarts that time, so a held key counts once and never answers the request that follows. Knob rotation is never dropped. The reasoning is in `docs/decisions/0002-quiet-after-screen-change.md`.
+A key acts on the request that was **drawn**, not on the one that is current when the key arrives. If the terminal answers that request first, the key is refused as late instead of landing on whatever replaced it. A key only acts on a request a display has actually accepted a frame for: with no display attached, or when every push fails, no key decides anything, and a frame nobody accepted is tried again at the next refresh. After the screen changes (a new request, or new keys on the strip), the keys and the knob press are dropped until the user has been quiet for 0.3 s, and a dropped input restarts that time, so a held key counts once and never answers the request that follows. Knob rotation is never dropped. The reasoning is in `docs/decisions/0002-quiet-after-screen-change.md`. The keys a decision acts on count too: a key decides only when a display accepted a frame of that request with the same keys on its strip, so a key 1 that means CONFIRM never acts while the screen still shows ALLOW.
+
+### Always allow
+
+Claude Code sends suggested permission updates with some requests (for example, an allow rule for `pnpm test:*`). Accepting one writes a permanent rule, so it never takes a single press:
+
+- The knob press pages down through the card. Once the whole card is on screen and the request has a rule that can be offered, the knob hint reads `◀▶ next · ● always`, and the next press opens the confirmation: the rule exactly as Claude Code suggested it, where it would be written, `1 CONFIRM` and `2 BACK`.
+- Key 1 then allows the request with that one rule. Key 2 goes back without deciding; key 3, the knob press and turning the knob cancel without deciding. Either way the card starts again from the top. The confirmation closes by itself after 15 s.
+- Opening it changes the screen, so the quiet window applies: the confirming key 1 must come at least 0.3 s after the confirmation was on a screen, with nothing in between. A held key or a repeat cannot accept a rule.
+- Only a rule Claude Code suggested for that very request can be accepted, and only one that grants what its words say: an `allow` rule, the `acceptEdits` mode, or added working directories, to one of the four known destinations. `deny` and `ask` rules, other modes and unknown types are never offered, and a rule too long for the screen cannot be confirmed. The view, the host, the queue and the hook each check this on their own; the hook compares against the suggestions Claude Code gave that very hook call.
+- The page works the same way (Enter is the knob press) and needs the same token.
 
 ## Previewing views
 
-`agent-desk preview <view> --out <dir>` renders a view's mock frames to PNG files without any device, daemon or agent. The approval view writes twelve frames, six situations in both orientations (480×320 landscape and 320×480 portrait):
+`agent-desk preview <view> --out <dir>` renders a view's mock frames to PNG files without any device, daemon or agent. The approval view writes fourteen frames, seven situations in both orientations (480×320 landscape and 320×480 portrait):
 
 ```
 agent-desk preview approval --out frames
@@ -197,6 +209,7 @@ agent-desk preview approval --out frames
 | `long` | A 25-line pipeline: wrapping, character breaks for long paths, the "more lines" indicator |
 | `edit` | An `Edit` of a file: path pinned on top, removed and added lines |
 | `mcp` | An MCP tool call with a 15-key JSON input |
+| `offer` | The short command with a suggested rule: the knob hint says the next press offers "always allow" |
 | `always-allow` | The two-step confirmation for a suggested permission rule |
 | `empty` | No pending requests |
 
