@@ -13,6 +13,8 @@ if TYPE_CHECKING:
     import argparse
     from importlib.metadata import EntryPoint
 
+    from agent_desk.core.devices import Role
+
 COMMANDS = (
     "run",
     "hook",
@@ -128,7 +130,12 @@ def _run(loc: str) -> int:
     async def serve() -> None:
         # The pad is wired here, not as the Daemon's default, so no test can reach real hardware.
         drivers = [d for d in (create_driver(),) if d is not None]
-        daemon = Daemon(paths.runtime_dir(), data_dir=paths.data_dir(), drivers=drivers)
+        daemon = Daemon(
+            paths.runtime_dir(),
+            data_dir=paths.data_dir(),
+            drivers=drivers,
+            config_path=paths.config_file(),
+        )
         await daemon.start()
         print(t("run.listening", loc, path=daemon.socket_path), file=sys.stderr)
         loop = asyncio.get_running_loop()
@@ -170,6 +177,67 @@ def _open(loc: str) -> int:
         print(t("open.failed", loc, url=url), file=sys.stderr)
         return 1
     print(t("open.opened", loc, url=url))
+    return 0
+
+
+_DEVICE_GROUPS: tuple[tuple[str, Role, str], ...] = (
+    ("agent_desk.inputs", "pad", "devices.group.input"),
+    ("agent_desk.displays", "display", "devices.group.display"),
+)
+
+
+def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
+    """One block per driver group, one line per device a driver sees. Opens no device."""
+    import os
+
+    from agent_desk import config, paths
+    from agent_desk.core.devices import Candidate, DeviceLister, Identity, needs_location
+    from agent_desk.core.registry import load_group
+    from agent_desk.i18n import t
+    from agent_desk.safe_text import visible
+
+    path = paths.config_file()
+    try:
+        selected = config.read(path, os.getuid()).devices
+    except config.ConfigError as exc:
+        print(exc.message(path, loc), file=sys.stderr)
+        return 1
+
+    def line(candidate: Candidate, present: list[Identity]) -> str:
+        identity = candidate.identity
+        parts = [identity.id_text(), visible(identity.serial, 64) if identity.serial else "-"]
+        if identity.location is not None and needs_location(identity, present):
+            parts.append(f"@{identity.location}")
+        parts += [visible(candidate.name, 64), t(f"devices.status.{candidate.status}", loc)]
+        text = "  ".join(parts)
+        return f"{text} ({t(candidate.note, loc)})" if candidate.note else text
+
+    listed = list(eps) if eps is not None else None
+    for group, role, title in _DEVICE_GROUPS:
+        print(t(title, loc))
+        found = None if listed is None else [e for e in listed if e.group == group]
+        listers: list[tuple[str, DeviceLister]] = []
+        for name, factory in load_group(group, found).items():
+            try:
+                driver = factory() if callable(factory) else None
+            except Exception:
+                driver = None
+            if isinstance(driver, DeviceLister):
+                listers.append((name, driver))
+        if not listers:
+            print(f"  {t('devices.noDrivers', loc)}")
+        for name, driver in listers:
+            print(f"  {visible(name, 64)}")
+            try:
+                candidates = driver.candidates(selected.get(role))
+            except Exception:
+                print(f"    {t('devices.failed', loc)}")
+                continue
+            if not candidates:
+                print(f"    {t('devices.empty', loc)}")
+            present = [c.identity for c in candidates]
+            for candidate in candidates:
+                print(f"    {line(candidate, present)}")
     return 0
 
 
@@ -215,7 +283,7 @@ def _hook(event_name: str) -> int:
 
 
 def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None = None) -> int:
-    """Run the CLI. `eps` replaces the installed view entry points (used by tests)."""
+    """Run the CLI. `eps` replaces the installed entry points of every group (used by tests)."""
     args_list = sys.argv[1:] if argv is None else list(argv)
     if len(args_list) == 2 and args_list[0] == "hook":
         return _hook(args_list[1])
@@ -228,6 +296,7 @@ def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None 
         "preview": lambda: _preview(args.view, args.out, loc, eps),
         "run": lambda: _run(loc),
         "open": lambda: _open(loc),
+        "devices": lambda: _devices(loc, eps),
         "install-hooks": lambda: _hooks_command(args, loc, install=True),
         "uninstall-hooks": lambda: _hooks_command(args, loc, install=False),
     }

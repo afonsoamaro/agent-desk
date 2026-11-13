@@ -130,8 +130,46 @@ The daemon reads the pad's three keys and knob (VID `1189`, PID `8890`) through 
 
 - **Permission.** macOS lets a process read input devices only with Input Monitoring. Grant it to the app that runs `agent-desk run` (your terminal) in System Settings > Privacy & Security > Input Monitoring, then quit and reopen that app. Without it, `agent-desk run` says which app needs it and keeps serving the virtual display.
 - **Remap.** The pad sends keys F13, F19, F20 (keys) and F16, F17, F18 (knob), which no app uses. A pad that was not remapped also types into the focused app, because a shared read cannot stop that. The factory media usages are understood too, so the pad still works before you remap it.
-- **Check it.** `python -m agent_desk.inputs.ch57x` prints each input with its delay from the device; `--raw` also prints every HID value before the mapping.
+- **Check it.** `python -m agent_desk.inputs.ch57x` prints each pad that connects with its identity, then each input with its delay from the device; `--raw` also prints every HID value before the mapping.
 - A press that arrives twice within 30 ms (the firmware does this) counts once. A held key repeats, and each repeat is an input. The host drops the repeats that follow a change on screen (see the view host section).
+- **Which pad.** The pad has no serial number, so it is known by its vendor and product id wherever it is plugged in. With no pad selected in the config, the daemon reads the one pad that is connected. With two identical pads connected, it reads neither until the config selects one by `location`, and a pad plugged in later never takes over the selected one. Unplugging and replugging is picked up without a restart. On a Mac with Apple silicon, macOS asks whether to allow the accessory each time the pad is plugged in; until you allow it, the pad does not exist for any program, so the daemon only sees it after that.
+
+## Devices and configuration
+
+`agent-desk devices` lists, per driver, the devices it sees now: the id, the serial (`-` when the device has none), the location when two identical devices are connected, the name and the status (`selected`, `available` or `unsupported`, with the reason). It opens no device. It exits 1 when the config file is invalid.
+
+The config lives in `~/.config/agent-desk/config.toml` (or `$XDG_CONFIG_HOME/agent-desk/config.toml`); `AGENT_DESK_CONFIG` points to another file. No file means the defaults. Every key:
+
+```toml
+locale = "pt-BR"            # en, pt-BR or es
+
+[devices.pad]
+id = "1189:8890"            # vendor:product, lowercase hex
+location = 17825792         # only to tell two identical pads apart; it changes with the port
+# serial = "..."            # for a device that has one
+
+[devices.display]
+id = "1a86:5722"
+serial = "USB35INCHIPSV2"
+
+[display]
+rotation = 0                # 0, 90, 180 or 270
+
+[bindings]                  # what a control acts as; a control left out acts as itself
+knob_press = "key3"
+key3 = "knob_press"
+
+[views]
+enabled = ["approval", "usage"]
+
+[plugins.some-plugin]       # free settings for a plugin: text, numbers, booleans and lists of them, 64 KiB in all
+option = "value"
+```
+
+- **Strict.** An unknown key anywhere is an error that names the key, and so is a wrong type or value. `[bindings]` must keep every control distinct: two controls that would act as the same input are refused, since both would then mean "allow". An unknown name in `views.enabled` is only a warning (a plugin may have been removed).
+- **Trusted file.** The config decides which device is read and what each control means, so it must be a regular file (not a symbolic link), owned by you and not writable by group or others. Anything else is refused with a message. When the tool writes it, it writes atomically with mode `0600`.
+- **Reload.** `agent-desk run` checks the file once a second. A valid edit applies at once; an invalid one is reported on stderr and the running settings stay as they were. If the file is invalid when the daemon starts, it runs with the defaults until the file is fixed.
+- **What a reload applies today.** The selected pad and `[bindings]`. `locale`, `display.rotation`, `views.enabled` and `[plugins]` are read and checked but not used yet: the parts that use them come later, so changing `rotation` does not turn a screen yet. `AGENT_DESK_LOCALE` and `AGENT_DESK_WEB_PORT` stay environment-only for now.
 
 ## Views, displays and inputs
 

@@ -31,7 +31,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-05 | Approval queue and decision log | done | FN-04 |
 | FN-06 | View host and live approval view | done | FN-05, PP-01, PP-03 |
 | FN-07 | Virtual display server (security, checkpoint) | done | FN-06, PP-04 |
-| FN-08 | Device identity, `devices` and config file | planned | FN-02 |
+| FN-08 | Device identity, `devices` and config file | done | FN-02 |
 | FN-09 | `remap`: pad keys that never reach other apps | planned | FN-02, FN-08 |
 | FN-10 | `setup`: interactive device selection | planned | FN-08, FN-09, PP-03 |
 | FN-11 | `install-hooks` / `uninstall-hooks` (security) | done | FN-04 |

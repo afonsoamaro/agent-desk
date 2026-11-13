@@ -140,5 +140,22 @@ Do not touch the views, the host, the virtual display, `ViewState` or the theme.
 - A filesystem-event library, a config GUI, a TOML comment-preserving writer, environment variables for the new keys, and any device that is not the CH57x pad.
 - Storing a port path, a registry id or a bsd name for any reason.
 
+## Spike result
+Measured on the real pad (`1189:8890`) through a throwaway script on top of `iokit.py`, on an M1 Mac with macOS 27.2:
+
+- The pad shows up as three HID interfaces (primary usage page 1, usages 6, 6 and 2). All three report `VendorID` 0x1189 and `ProductID` 0x8890 and the same `LocationID`.
+- `SerialNumber`, `Product` and `Manufacturer` are absent on every interface. The only identity the pad gives is VID:PID plus the location.
+- `LocationID` follows the port: 0x01100000 on one port, 0x00100000 on the other. A stored location would go stale the first time the cable moves, which is why it is stored only to tell two identical pads apart.
+- The value callback can be tied to its device: its `sender` argument is the device pointer that the attach callback reported for that interface, and `IOHIDElementGetDevice` on the value's element returns the same pointer. Every key press and knob value came from one interface (usage page 7), so the other two stay silent. The plan stands, with no fallback to one manager per device.
+
+## Execution notes
+- `enumerate()` reads `IOHIDManagerCopyDevices` from a manager that is never opened or scheduled, instead of starting one and waiting 0.3 s for attach callbacks. Measured on the pad: one entry, 4 ms, no thread. It also means listing does not need the manager open.
+- Device text (serial, name) and config keys are escaped with the `safe_text.visible` helper added by FN-11, not with the view `sanitize`, which needs a font and is meant for drawing.
+- The `Daemon` reads a config only when it is given `config_path`; `agent-desk run` passes `paths.config_file()`. Tests that build a `Daemon` without one never read the owner's real file.
+- `run` prints a different line when the file is invalid at start ("running with the default settings") than on a reload ("the previous settings stay in use").
+- macOS on Apple silicon asks the owner to allow the accessory every time the pad is plugged in, so the hot-plug check includes that click. The README says so.
+- Manual check, on the real pad through the real daemon with INFO logs on: the selected pad answered; a valid edit swapping `key1` and `key2` was applied within a second ("config reloaded", the left key arrived as `key2`); an invalid edit was refused with the key named on stderr and the swap stayed in effect; unplugging and replugging on another port (location 0x01100000 to 0x00100000) logged "disconnected" and "connected" and the key answered again with no restart.
+- Mutation pass: 23 mutations over the matching steps, the id parser, the unknown-key error, the file checks, the one-to-one bindings, the plugin cap, keep-last-valid, the inode in the change detection, the once-per-failure log, the ambiguity refusal, delivery from the matched device only, the permission note, the remap and the selection in the daemon, and the CLI going on after a failing driver. All 23 broke a test.
+
 ## Checkpoint
 - `Checkpoint: nao`. The spike in step 1 is a feasibility check, not a contract decision; the one thing that would change the design (a value that cannot be tied to its device) is reported at that step.
