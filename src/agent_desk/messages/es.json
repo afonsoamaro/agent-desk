@@ -225,5 +225,6 @@
   "remap.leaks": "El mapa de agent-desk solo usa F13 y F16 a F20, que macOS no asocia a multimedia, volumen ni brillo. Comprueba si alguna app o atajo de teclado en Ajustes del Sistema usa alguna de ellas.",
   "remap.keysStillReachApps": "Las teclas todavía llegan a la app en foco como teclas F; agent-desk todavía no las bloquea.",
   "remap.unverified": "El mapa se grabó pero no se comprobó. Vuelve a ejecutar agent-desk remap para comprobarlo.",
-  "remap.dryRunOk": "El mapa es válido. No se grabó nada (--dry-run)."
+  "remap.dryRunOk": "El mapa es válido. No se grabó nada (--dry-run).",
+  "remap.verify.turn": "Gira la {control}..."
 }

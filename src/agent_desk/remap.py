@@ -54,6 +54,8 @@ _CONTROL_KEYS: dict[GenericInput, str] = {
     "knob_press": "remap.control.knobPress",
 }
 
+_TURNS: frozenset[GenericInput] = frozenset({"knob_ccw", "knob_cw"})
+
 
 class RemapOutcome(StrEnum):
     VERIFIED = "verified"
@@ -186,12 +188,25 @@ def verify_controls(
 
     A press with the expected page and usage confirms the control; a repeat of a control already
     confirmed is ignored (a held key repeats); any other press stops with `mismatch`. Nothing in
-    `timeout` seconds stops with `timeout`. The listener must already be started.
+    `timeout` seconds stops with `timeout`. The listener must already be started. The terminal's
+    echo is off meanwhile, so what the pad types does not land between the lines.
     """
+    with console.hide_typing():
+        return _verify(listener, console, expected, loc, timeout)
+
+
+def _verify(
+    listener: PadListener,
+    console: Console,
+    expected: tuple[tuple[GenericInput, int, int], ...],
+    loc: str,
+    timeout: float,
+) -> VerifyResult:
     confirmed: set[tuple[int, int]] = set()
     for want in expected:
         control, page, usage = want
-        console.say(t("remap.verify.press", loc, control=_control(control, loc)))
+        ask = "remap.verify.turn" if control in _TURNS else "remap.verify.press"
+        console.say(t(ask, loc, control=_control(control, loc)))
         deadline = time.monotonic() + timeout
         while True:
             remaining = deadline - time.monotonic()

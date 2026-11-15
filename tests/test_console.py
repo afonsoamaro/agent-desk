@@ -124,3 +124,35 @@ def test_on_a_terminal_what_was_typed_before_the_question_is_discarded() -> None
     finally:
         os.close(controller)
         os.close(terminal)
+
+
+def test_hiding_typing_on_a_stream_is_harmless() -> None:
+    console, out = _console("y\n")
+    with console.hide_typing():
+        console.say("press")
+    assert out.getvalue() == "press\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX pty")
+def test_hiding_typing_turns_the_echo_off_and_always_back_on() -> None:
+    import termios
+
+    controller, terminal = os.openpty()
+    try:
+        stdin = os.fdopen(terminal, "r", closefd=False)
+        console = TerminalConsole(stdin, io.StringIO(), "en")
+
+        def echo() -> bool:
+            return bool(termios.tcgetattr(terminal)[3] & termios.ECHO)
+
+        assert echo()
+        with console.hide_typing():
+            assert not echo()
+        assert echo()
+        with pytest.raises(KeyboardInterrupt), console.hide_typing():
+            assert not echo()
+            raise KeyboardInterrupt
+        assert echo()
+    finally:
+        os.close(controller)
+        os.close(terminal)

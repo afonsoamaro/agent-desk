@@ -1,6 +1,7 @@
 """A console that answers from a script, for flows that talk to a person (remap, setup)."""
 
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Iterator
 
 
 class ScriptedConsole:
@@ -22,6 +23,8 @@ class ScriptedConsole:
         self.answers = list(answers or [])
         self.lines: list[str] = []
         self.questions: list[str] = []
+        self.hidden = False  # inside hide_typing now
+        self.hid_typing = 0  # how many times hide_typing was entered
         self._on_say = on_say
 
     def say(self, text: str) -> None:
@@ -34,6 +37,15 @@ class ScriptedConsole:
         self.lines.append(prompt)
         answer = self.answers.pop(0) if self.answers else None
         return default if answer is None else answer
+
+    @contextlib.contextmanager
+    def hide_typing(self) -> Iterator[None]:
+        self.hid_typing += 1
+        self.hidden = True
+        try:
+            yield
+        finally:
+            self.hidden = False
 
     @property
     def text(self) -> str:

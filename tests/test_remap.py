@@ -20,6 +20,7 @@ from tests.console_helpers import ScriptedConsole
 LOC = "en"
 OK = CompletedRun(0, b"done\n", b"")
 VERSION = CompletedRun(0, b"ch57x-keyboard-tool 1.7.0\n", b"")
+ASK_MARKERS = {"«remap.verify.press»", "«remap.verify.turn»"}
 FAILED = CompletedRun(1, b"", b"Error: device not found\n")
 TOOL_PATH = Path("/opt/bin/ch57x-keyboard-tool")
 SHIPPED = "/pkg/keymaps/{name}.yaml"
@@ -110,8 +111,9 @@ class Rig:
         )
 
     def on_say(self, text: str) -> None:
-        # "Press <control>...", or its marker when the catalog is replaced by markers
-        if (text.startswith("Press ") or text == "«remap.verify.press»") and self.plan:
+        # "Press <control>..." or "Turn ...", or their markers when the catalog is replaced
+        asks = text.startswith(("Press ", "Turn ")) or text in ASK_MARKERS
+        if asks and self.plan:
             for page, usage in self.plan.pop(0):
                 self._ts += 1.0
                 self.backend.press(page, usage, self._ts)
@@ -432,7 +434,36 @@ def test_a_pad_that_does_not_come_back_after_the_write_is_unverified() -> None:
     rig = Rig(seen=())
     got, console = rig.run("agent-desk", True)
     assert got is RemapOutcome.WRITTEN_UNVERIFIED
-    assert not any(line.startswith("Press ") for line in console.lines)
+    assert not any(line.startswith(("Press ", "Turn ")) for line in console.lines)
+
+
+def test_the_keys_are_pressed_and_the_knob_is_turned() -> None:
+    _, console = Rig().run("agent-desk", True, False)
+    asks = [line for line in console.lines if line.startswith(("Press ", "Turn "))]
+    assert asks == [
+        "Press key 1...",
+        "Press key 2...",
+        "Press key 3...",
+        "Turn the knob left...",
+        "Turn the knob right...",
+        "Press knob press...",
+    ]
+
+
+def test_typing_is_hidden_while_the_controls_are_pressed_and_only_then() -> None:
+    rig = Rig()
+    hidden_when_asked: list[bool] = []
+    console = ScriptedConsole([True, False])
+
+    def on_say(text: str) -> None:
+        if text.startswith(("Press ", "Turn ")):
+            hidden_when_asked.append(console.hidden)
+        rig.on_say(text)
+
+    console._on_say = on_say
+    assert remap_pad("agent-desk", console, rig.deps(), LOC) is RemapOutcome.VERIFIED
+    assert hidden_when_asked == [True] * 6
+    assert console.hid_typing == 1 and console.hidden is False
 
 
 def test_a_ctrl_c_during_the_check_is_unverified_and_closes_the_listener() -> None:
@@ -446,6 +477,7 @@ def test_a_ctrl_c_during_the_check_is_unverified_and_closes_the_listener() -> No
     got = remap_pad("agent-desk", console, rig.deps(), LOC)
     assert got is RemapOutcome.WRITTEN_UNVERIFIED
     assert rig.backend.stopped == 1
+    assert console.hidden is False  # the echo comes back after a Ctrl+C
 
 
 # --- exit codes, logs, catalog --------------------------------------------------------------

@@ -225,5 +225,6 @@
   "remap.leaks": "The agent-desk map only uses F13 and F16 to F20, which macOS does not bind to media, volume or brightness. Check whether an app or a keyboard shortcut in System Settings uses one of them.",
   "remap.keysStillReachApps": "The keys still reach the app in focus as F keys; agent-desk does not block them yet.",
   "remap.unverified": "The map was written but not checked. Run agent-desk remap again to check it.",
-  "remap.dryRunOk": "The map is valid. Nothing was written (--dry-run)."
+  "remap.dryRunOk": "The map is valid. Nothing was written (--dry-run).",
+  "remap.verify.turn": "Turn the {control}..."
 }
