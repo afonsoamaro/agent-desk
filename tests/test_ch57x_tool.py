@@ -1,7 +1,9 @@
+import _thread
 import ast
 import os
 import stat
 import sys
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -12,6 +14,7 @@ from agent_desk.inputs.ch57x.tool import (
     QUICK_TIMEOUT,
     UPLOAD_TIMEOUT,
     CompletedRun,
+    Notify,
     Tool,
     find_tool,
     run_process,
@@ -25,7 +28,14 @@ class FakeRunner:
         self.calls: list[tuple[list[str], bytes, float]] = []
         self._results = list(results) or [CompletedRun(0, b"ok\n", b"")]
 
-    def __call__(self, argv: Sequence[str], stdin: bytes, timeout: float) -> CompletedRun:
+    def __call__(
+        self,
+        argv: Sequence[str],
+        stdin: bytes,
+        timeout: float,
+        /,
+        on_interrupt: Notify | None = None,
+    ) -> CompletedRun:
         self.calls.append((list(argv), stdin, timeout))
         return self._results.pop(0) if len(self._results) > 1 else self._results[0]
 
@@ -118,6 +128,26 @@ def test_the_production_runner_runs_the_tool_end_to_end(tmp_path: Path) -> None:
     assert result.ok and result.output == "written\n"
     # its own session: a Ctrl+C sent to the terminal's process group does not reach it
     assert sid != os.getsid(0)
+
+
+def test_a_ctrl_c_during_the_write_lets_the_tool_finish(tmp_path: Path) -> None:
+    exe, record = _script(tmp_path, 0, sleep=0.6)
+    told: list[str] = []
+    timer = threading.Timer(0.2, _thread.interrupt_main)  # a Ctrl+C in this process
+    timer.start()
+    try:
+        result = Tool(exe).upload(YAML, on_interrupt=lambda: told.append("wait"))
+    finally:
+        timer.cancel()
+    assert told == ["wait"]
+    assert result.ok and result.interrupted
+    argv, data, _ = ast.literal_eval(record.read_text())  # the tool ran to the end
+    assert data == YAML
+
+
+def test_without_a_ctrl_c_the_result_is_not_interrupted(tmp_path: Path) -> None:
+    exe, _ = _script(tmp_path, 0)
+    assert not Tool(exe).upload(YAML).interrupted
 
 
 def test_the_production_runner_reports_the_exit_code(tmp_path: Path) -> None:

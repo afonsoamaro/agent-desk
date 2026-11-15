@@ -192,8 +192,8 @@
     "other": "Hay {count} pads conectados. Desconecta todos menos el que vas a reasignar y vuelve a ejecutar esto."
   },
   "remap.table.header": "Esto se grabará en el pad (mapa {map}):",
-  "remap.table.row": "  {control}: {key}",
-  "remap.kind.media": "{key} (multimedia)",
+  "remap.table.row": "  {control}: {name}",
+  "remap.kind.media": "{name} (multimedia)",
   "remap.control.key1": "tecla 1",
   "remap.control.key2": "tecla 2",
   "remap.control.key3": "tecla 3",

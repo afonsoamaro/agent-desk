@@ -192,8 +192,8 @@
     "other": "{count} pads are connected. Unplug all but the one to remap and run this again."
   },
   "remap.table.header": "This will be written to the pad ({map} map):",
-  "remap.table.row": "  {control}: {key}",
-  "remap.kind.media": "{key} (media)",
+  "remap.table.row": "  {control}: {name}",
+  "remap.kind.media": "{name} (media)",
   "remap.control.key1": "key 1",
   "remap.control.key2": "key 2",
   "remap.control.key3": "key 3",

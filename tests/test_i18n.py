@@ -71,3 +71,10 @@ def test_unknown_locale_and_key_fall_back() -> None:
 )
 def test_resolve_locale(env: dict[str, str], expected: str) -> None:
     assert resolve_locale(env) == expected
+
+
+def test_no_placeholder_is_named_like_a_parameter_of_t() -> None:
+    # `t(key, loc, **params)`: a `{key}` or `{loc}` placeholder can never be filled.
+    for loc in ("en", "pt-BR", "es"):
+        for name, value in _load(loc).items():
+            assert not _shape(value)[1] & {"key", "loc"}, (loc, name)

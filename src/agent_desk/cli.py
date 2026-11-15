@@ -30,6 +30,7 @@ COMMANDS = (
 
 # Exit code of a stubbed subcommand: "usage-level" failure, distinct from 1 (runtime error).
 EXIT_NOT_IMPLEMENTED = 2
+EXIT_INTERRUPTED = 130
 
 
 def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
@@ -51,6 +52,7 @@ def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
             p.add_argument("event", help=tr("cli.arg.event"))
         elif name == "remap":
             p.add_argument("--factory", action="store_true", help=tr("cli.arg.factory"))
+            p.add_argument("--dry-run", action="store_true", help=tr("cli.arg.remap_dry_run"))
         elif name == "service":
             p.add_argument("action", choices=["install", "uninstall"], help=tr("cli.arg.action"))
         elif name in ("install-hooks", "uninstall-hooks"):
@@ -267,6 +269,24 @@ def _hooks_command(args: argparse.Namespace, loc: str, *, install: bool) -> int:
     return ih.run_install(options, io, ctx) if install else ih.run_uninstall(options, io, ctx)
 
 
+def _remap(args: argparse.Namespace, loc: str) -> int:
+    import os
+
+    from agent_desk import remap
+    from agent_desk.console import TerminalConsole
+    from agent_desk.inputs.ch57x.maps import MapName
+
+    console = TerminalConsole(sys.stdin, sys.stdout, loc)
+    target: MapName = "factory" if args.factory else "agent-desk"
+    deps = remap.default_deps(os.environ)
+    try:
+        outcome = remap.remap_pad(target, console, deps, loc, dry_run=args.dry_run)
+    except KeyboardInterrupt:  # at a question; a write that happened was already reported
+        print(file=sys.stdout)
+        return EXIT_INTERRUPTED
+    return remap.exit_code(outcome)
+
+
 def _hook(event_name: str) -> int:
     import os
     from datetime import UTC, datetime
@@ -299,6 +319,7 @@ def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None 
         "devices": lambda: _devices(loc, eps),
         "install-hooks": lambda: _hooks_command(args, loc, install=True),
         "uninstall-hooks": lambda: _hooks_command(args, loc, install=False),
+        "remap": lambda: _remap(args, loc),
     }
     handler = handlers.get(args.command)
     if handler is not None:

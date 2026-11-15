@@ -27,7 +27,6 @@ def test_help_lists_all_ten_subcommands(capsys: pytest.CaptureFixture[str]) -> N
     "argv",
     [
         ["setup"],
-        ["remap", "--factory"],
         ["service", "install"],
     ],
 )
