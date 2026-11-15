@@ -241,5 +241,24 @@ Step 1, run on the owner's pad (`1189:8890`) with `ch57x-keyboard-tool` 1.7.0 (u
 - **The F keys still reach the focused app.** Shared mode does not stop the key event: Notes marks the open note as edited on any pad press, and iTerm2 turns each key into terminal input. `cat -v` in iTerm2 showed F13 `^[[1;2P`, F19 `^[[18;2~`, F20 `^P`, F16 `^[[1;2S`, F17 `^[[15;2~`, F18 `^[[17;2~`. F20 arrives as Ctrl+P, which the shell and line editors read as "previous line" (the owner saw it as arrow up). `TerminalConsole` discards pending input and drops control characters from the answer for this reason.
 - **A per-device `UserKeyMapping` blocks them without root.** `hidutil property --matching '{"VendorID":0x1189,"ProductID":0x8890}' --set` with the six F usages mapped to `0x700000000` exits 0 without sudo and applies to the pad's three event services. With it, `cat -v` shows nothing, Notes no longer marks the note, and the IOKit listener still receives all six presses. It does not survive a replug: the pad comes back with new registry ids and no mapping. Applying it on every attach belongs to the daemon and is FN-20; this issue keeps the firmware remap, which is what keeps media, volume and brightness out when the mapping is not applied.
 
+## Execution notes
+- **Deviations from the plan.**
+  - `PadMap` has no `page` field: `expected()` carries the page of each control.
+  - The `--dry-run` help is `cli.arg.remap_dry_run`, because `cli.arg.dry_run` already holds the install-hooks text.
+  - `VENDOR_ID` and `PRODUCT_ID` moved to `usages.py`, because `tool.py` must import on any OS and `iokit.py` refuses to import off macOS. `iokit.py` re-exports them.
+  - The production runner uses `Popen` instead of `subprocess.run`: `run` kills the child on a Ctrl+C, which is exactly the half-written pad the plan rules out. A Ctrl+C during the write now prints "wait", lets the tool finish and skips the check (`written_unverified`).
+  - The listener drops the array bookkeeping found in the spike (usage 0, usages above 0xFFFF, keyboard codes 1 to 3).
+  - `remap` exits 130 on a Ctrl+C at a question.
+  - After a verified agent-desk map, a line says the keys still reach the focused app (`remap.keysStillReachApps`), and the acceptance criterion on leaks is narrowed to media, volume and brightness (owner's decision, FN-20 takes the rest).
+  - `{key}` placeholders collided with `t(key, ...)` again, so a catalog test now forbids `{key}` and `{loc}`.
+- **Added after the manual check (owner's decision).** iTerm2 echoed what the pad typed between the check's lines (`^[[1;2Ptecla 2: recebido`). `Console` gained `hide_typing()`, which turns the terminal echo off while `verify_controls` waits and always restores it, Ctrl+C included. The knob turns are asked with "Turn the knob left/right" (`remap.verify.turn`) instead of "Press".
+- **Mutation pass:** 28 of 28 mutants killed, among them the confirmation gate, the dry-run return, validate before upload, the pinned product id, the one-pad, daemon, permission and safe-tool gates, the token `fullmatch`, the page check and the repeat filter in the verification, the pending-input flush, the answer cleaning, the wait for the write on Ctrl+C, the tool's own session, the listener's bookkeeping filter, the echo off and its restore.
+- **Manual check on the pad** (iTerm2, pt-BR, daemon stopped):
+  - `remap --factory`, answered `n`: "Nada foi gravado.", and the pad kept the agent-desk map (key 2 still sent F19, read with the raw listener).
+  - `remap`, answered `n`: "Nada foi gravado."
+  - `remap --factory`, answered `s`: written, the six controls arrived on the consumer page.
+  - `remap`, answered `s`: written, the six controls arrived as F13, F19, F20, F16, F17, F18, the pad's keystrokes did not reach the answer, and the leak question was answered `n` (no media, volume or brightness change).
+  - With `agent-desk run` up in another tab, `remap` refused with the daemon message and asked nothing.
+
 ## Checkpoint
 - `Checkpoint: sim`, after step 3: `remap_pad`, `RemapDeps`, `RemapOutcome`, `Console`, `PadListener` and `verify_controls` are the contract FN-10 builds on, and the gate order is the security-relevant part. Stop, run `check`, and show the signatures and the refusal order before writing the body.
