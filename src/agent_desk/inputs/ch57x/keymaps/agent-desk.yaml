@@ -1,0 +1,11 @@
+orientation: normal
+rows: 1
+columns: 3
+knobs: 1
+layers:
+  - buttons:
+      - ["f13", "f19", "f20"]
+    knobs:
+      - ccw: "f16"
+        press: "f18"
+        cw: "f17"

@@ -224,3 +224,27 @@ def test_client_with_no_socket_returns_none_fast() -> None:
 def test_permission_wait(raw: str | None, expected: float) -> None:
     env = {} if raw is None else {"AGENT_DESK_PERMISSION_WAIT": raw}
     assert permission_wait(env) == expected
+
+
+def test_is_running_is_true_only_while_a_daemon_listens() -> None:
+    with short_dir() as base:
+        path = base / "d.sock"
+        assert transport.is_running(path) is False  # no socket file
+        sock = bind_unix_socket(path, UID)
+        try:
+            assert transport.is_running(path) is True
+        finally:
+            sock.close()
+        assert path.exists()  # the stale file of a daemon that died
+        assert transport.is_running(path) is False
+
+
+def test_is_running_counts_a_probe_that_cannot_tell_as_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(self: socket.socket, address: object) -> None:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(socket.socket, "connect", broken)
+    with short_dir() as base:
+        assert transport.is_running(base / "d.sock") is True

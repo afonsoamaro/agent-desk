@@ -1,0 +1,35 @@
+{
+  "issue": "FN-09",
+  "verdict": "approved",
+  "score": 94,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 23,
+    "tests": 20,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 8,
+    "discipline": 5
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 28.53,
+    "verification_usd": 1,
+    "total_usd": 29.53
+  },
+  "time": {
+    "wall_clock_min": 2479,
+    "active_min": 97
+  },
+  "interactions": {
+    "user_messages": 6
+  },
+  "notes": "Hardware spike with a human gate before each write; checkpoint after step 3; acceptance criterion on leaks narrowed to media, volume and brightness by owner decision (F keys reaching the focused app moves to FN-20, after a hidutil UserKeyMapping spike). Manual check on the real pad from iTerm2. Mutation pass 28/28, rerun without bytecode after a stale .pyc from a same-size mutant. Wall clock includes the owner's absence across two nights. Checks run with LANG=en_US.UTF-8 (FN-19)."
+}

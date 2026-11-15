@@ -18,7 +18,7 @@ import struct
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 WIRE_VERSION = 1
 DEFAULT_PERMISSION_WAIT = 590.0
@@ -107,6 +107,27 @@ def prepare_runtime_dir(path: Path, uid: int) -> None:
         raise RuntimeDirError(f"{path} is not private")
 
 
+def _probe(path: Path) -> Literal["live", "dead", "unknown"]:
+    """Whether a daemon answers on `path`: refused or missing is dead, a connect is live."""
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    probe.settimeout(CONNECT_TIMEOUT)
+    try:
+        probe.connect(str(path))
+    except ConnectionRefusedError, FileNotFoundError:
+        return "dead"
+    except OSError:
+        return "unknown"
+    finally:
+        probe.close()
+    return "live"
+
+
+def is_running(path: Path) -> bool:
+    """True when a daemon listens on `path`. A probe that cannot tell counts as running: the
+    callers use this to refuse, and refusing is the safe answer."""
+    return _probe(path) != "dead"
+
+
 def bind_unix_socket(path: Path, uid: int) -> socket.socket:
     """Bind a listening, non-blocking unix socket at `path` with mode 0600.
 
@@ -122,18 +143,12 @@ def bind_unix_socket(path: Path, uid: int) -> socket.socket:
     if st is not None:
         if not stat.S_ISSOCK(st.st_mode):
             raise RuntimeDirError(f"{path} exists and is not a socket")
-        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        probe.settimeout(CONNECT_TIMEOUT)
-        try:
-            probe.connect(str(path))
-        except ConnectionRefusedError, FileNotFoundError:
-            os.unlink(path)
-        except OSError as err:
-            raise RuntimeDirError(f"cannot probe {path}") from err
-        else:
+        probe = _probe(path)
+        if probe == "live":
             raise AlreadyRunningError(str(path))
-        finally:
-            probe.close()
+        if probe == "unknown":
+            raise RuntimeDirError(f"cannot probe {path}")
+        os.unlink(path)
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     # umask so the socket file is born 0600; the chmod below is belt and braces.
     old_umask = os.umask(0o177)
