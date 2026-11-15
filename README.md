@@ -131,10 +131,25 @@ Accepted risks: without the token the page shows the frames, so another process 
 The daemon reads the pad's three keys and knob (VID `1189`, PID `8890`) through IOKit with a shared open: no root, and the pad stays an ordinary keyboard for the rest of the system. The reasoning and the measurements are in `docs/decisions/0001-macos-hid-via-ctypes.md`.
 
 - **Permission.** macOS lets a process read input devices only with Input Monitoring. Grant it to the app that runs `agent-desk run` (your terminal) in System Settings > Privacy & Security > Input Monitoring, then quit and reopen that app. Without it, `agent-desk run` says which app needs it and keeps serving the virtual display.
-- **Remap.** The pad sends keys F13, F19, F20 (keys) and F16, F17, F18 (knob), which no app uses. A pad that was not remapped also types into the focused app, because a shared read cannot stop that. The factory media usages are understood too, so the pad still works before you remap it.
+- **Remap.** After `agent-desk remap` (below) the pad sends F13, F19, F20 (keys) and F16, F17, F18 (knob), which macOS does not bind to media, volume or brightness. The factory media usages are understood too, so the pad works before you remap it.
 - **Check it.** `python -m agent_desk.inputs.ch57x` prints each pad that connects with its identity, then each input with its delay from the device; `--raw` also prints every HID value before the mapping.
 - A press that arrives twice within 30 ms (the firmware does this) counts once. A held key repeats, and each repeat is an input. The host drops the repeats that follow a change on screen (see the view host section).
 - **Which pad.** The pad has no serial number, so it is known by its vendor and product id wherever it is plugged in. With no pad selected in the config, the daemon reads the one pad that is connected. With two identical pads connected, it reads neither until the config selects one by `location`, and a pad plugged in later never takes over the selected one. Unplugging and replugging is picked up without a restart. On a Mac with Apple silicon, macOS asks whether to allow the accessory each time the pad is plugged in; until you allow it, the pad does not exist for any program, so the daemon only sees it after that.
+
+### Remapping the pad
+
+Out of the box the pad sends media keys, so every press also plays, pauses or changes the volume on the Mac. `agent-desk remap` writes a map of keys macOS leaves alone into the pad's firmware, once; the pad keeps it when unplugged.
+
+- **The tool.** The write is done by [`ch57x-keyboard-tool`](https://github.com/kriomant/ch57x-keyboard-tool) (MIT), which you install yourself: download version 1.7.0 for macOS from its releases page and put `ch57x-keyboard-tool` on your `PATH`. agent-desk refuses to run it if the file or a folder above it can be changed by another user, and it always passes the pad's product id, so it never programs a different CH57x board. Writing needs no sudo.
+- **Stop the daemon first.** `remap` refuses while `agent-desk run` (or the service) is running: you press every key to check the result, and a running daemon would read those presses as answers.
+- **`agent-desk remap`** validates the map with the tool, shows what will be written, asks (the default is No), writes, then asks you to press each control and checks that all six arrive. It also asks whether anything happened on the Mac while you pressed them. There is no `--yes`: a write to the pad always has someone in front of it.
+- **`--factory`** writes the factory media map back. The pad's current map cannot be read, so this restores the factory keys, not a map you wrote yourself.
+- **`--dry-run`** only validates the map and shows it; it needs no pad and never writes.
+- If a write fails halfway, the pad may hold part of each map; `remap` offers to write again (every write replaces every binding) and otherwise prints the command to write the shipped map by hand. A Ctrl+C during the write does not stop it.
+- Pressing the knob also toggles the pad's lights. The firmware does that, whatever the map.
+- **The keys still reach the focused app.** A shared read cannot stop the key event: after the remap no app reacts to F13 to F20 as media, but an editor may mark a document as edited and a terminal receives an escape sequence (iTerm2 sends Ctrl+P for F20). Blocking the pad's keys before they reach apps is planned separately.
+
+The maps are in `src/agent_desk/inputs/ch57x/keymaps/` in the tool's own format, so you can also feed one to the tool by hand: `ch57x-keyboard-tool --product-id 34960 upload keymaps/agent-desk.yaml`.
 
 ## Devices and configuration
 
