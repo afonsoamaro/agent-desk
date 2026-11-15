@@ -7,6 +7,9 @@ apps, which is why the setup flow explains the remap).
 
 from agent_desk.core.inputs import GenericInput
 
+VENDOR_ID = 0x1189
+PRODUCT_ID = 0x8890
+
 KEYBOARD_PAGE = 0x07
 CONSUMER_PAGE = 0x0C
 

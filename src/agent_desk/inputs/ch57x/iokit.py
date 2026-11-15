@@ -14,12 +14,12 @@ from typing import Any
 
 from agent_desk.core.devices import DeviceInfo, Identity
 from agent_desk.inputs.ch57x.driver import Access, AttachHandler, DetachHandler, ValueHandler
+from agent_desk.inputs.ch57x.usages import PRODUCT_ID as PRODUCT_ID
+from agent_desk.inputs.ch57x.usages import VENDOR_ID as VENDOR_ID
 
 if sys.platform != "darwin":
     raise ImportError("the IOKit backend only exists on macOS")
 
-VENDOR_ID = 0x1189
-PRODUCT_ID = 0x8890
 OPEN_SHARED = 0  # kIOHIDOptionsTypeNone
 LISTEN_EVENT = 1  # kIOHIDRequestTypeListenEvent
 _UTF8 = 0x08000100
