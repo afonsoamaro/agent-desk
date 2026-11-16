@@ -1,3 +1,5 @@
+import random
+
 import pytest
 
 from agent_desk.core.devices import (
@@ -7,6 +9,7 @@ from agent_desk.core.devices import (
     Match,
     match,
     needs_location,
+    stored_identity,
 )
 
 PAD = 0x1189, 0x8890
@@ -138,3 +141,66 @@ def test_the_location_is_needed_only_when_an_identical_model_is_present() -> Non
     assert not needs_location(a, [a])
     assert not needs_location(a, [a, Identity(0x1189, 0x8891, location=PORT_B)])
     assert not needs_location(pad(PORT_A, "A"), [pad(PORT_A, "A"), pad(PORT_B, "B")])
+
+
+def test_one_pad_is_stored_without_its_location() -> None:
+    assert stored_identity(pad(PORT_A), [pad(PORT_A)]) == pad()
+
+
+def test_two_identical_pads_keep_the_location_of_the_chosen_one() -> None:
+    present = [pad(PORT_A), pad(PORT_B)]
+    assert stored_identity(pad(PORT_B), present) == pad(PORT_B)
+    assert stored_identity(pad(PORT_A), present) == pad(PORT_A)
+
+
+def test_a_foreign_device_does_not_make_the_location_needed() -> None:
+    present = [pad(PORT_A), Identity(0x05AC, 0x1234, location=PORT_B)]
+    assert stored_identity(pad(PORT_A), present) == pad()
+
+
+def test_a_serial_that_tells_them_apart_replaces_the_location() -> None:
+    present = [pad(PORT_A, "A"), pad(PORT_B, "B")]
+    assert stored_identity(pad(PORT_B, "B"), present) == pad(serial="B")
+
+
+def test_a_pad_without_serial_next_to_one_with_a_serial_keeps_its_location() -> None:
+    # Without the location, `match` would see two pads and no serial to choose by.
+    present = [pad(PORT_A), pad(PORT_B, "B")]
+    assert stored_identity(pad(PORT_A), present) == pad(PORT_A)
+
+
+def _generated(rng: random.Random) -> list[Identity]:
+    """Up to five devices, each on its own port, mostly the same model, some with a serial."""
+    ports = rng.sample(range(1, 9), rng.randint(1, 5))
+    out: list[Identity] = []
+    for port in ports:
+        product = rng.choice([0x8890, 0x8890, 0x8890, 0x8891])
+        serial = rng.choice([None, None, "A", "B"])
+        out.append(Identity(0x1189, product, serial=serial, location=port << 20))
+    return out
+
+
+def test_what_is_stored_is_always_found_again_among_the_same_devices() -> None:
+    rng = random.Random(10)
+    checked = kept = 0
+    for _ in range(2000):
+        present = _generated(rng)
+        rng.shuffle(present)
+        for chosen in present:
+            stored = stored_identity(chosen, present)
+            assert match(stored, present) == Match("found", chosen), (chosen, present)
+            assert stored.location in (None, chosen.location)
+            checked += 1
+            kept += stored.location is not None
+    assert checked > 1000 and kept > 100  # both branches were exercised
+
+
+def test_the_location_is_dropped_whenever_it_is_not_needed() -> None:
+    rng = random.Random(11)
+    for _ in range(2000):
+        present = _generated(rng)
+        for chosen in present:
+            stored = stored_identity(chosen, present)
+            if stored.location is not None:
+                bare = Identity(chosen.vendor_id, chosen.product_id, chosen.serial)
+                assert match(bare, present) != Match("found", chosen)

@@ -1,6 +1,12 @@
-"""The contract of a display: a surface that shows the engine's frames."""
+"""The contract of a display: a surface that shows the engine's frames.
 
-from typing import TYPE_CHECKING, Protocol
+`DisplayProbe` is the part of a physical display driver that setup needs: list what is plugged
+in, and open one device at a rotation to show it a test frame.
+"""
+
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
+
+from agent_desk.core.devices import DeviceLister, Identity
 
 if TYPE_CHECKING:
     from PIL.Image import Image
@@ -24,3 +30,25 @@ class Display(Protocol):
     supports_partial: bool
 
     def push(self, image: Image, region: Box | None) -> None: ...
+
+
+# Degrees clockwise the driver turns what it is pushed. The same values as `[display] rotation`.
+Rotation = Literal[0, 90, 180, 270]
+
+
+class OpenedDisplay(Display, Protocol):
+    """A display opened by a probe. `close` releases the device; calling it twice is harmless."""
+
+    def close(self) -> None: ...
+
+
+@runtime_checkable
+class DisplayProbe(DeviceLister, Protocol):
+    """A physical display driver as setup sees it.
+
+    `open` returns the device with `identity` turned by `rotation`: its `size` is already the
+    rotated one, and the driver rotates every pushed frame itself, so the caller never does.
+    It raises when the device is gone or cannot be opened.
+    """
+
+    def open(self, identity: Identity, rotation: Rotation) -> OpenedDisplay: ...
