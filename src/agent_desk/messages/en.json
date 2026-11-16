@@ -226,5 +226,8 @@
   "remap.keysStillReachApps": "The keys still reach the app in focus as F keys; agent-desk does not block them yet.",
   "remap.unverified": "The map was written but not checked. Run agent-desk remap again to check it.",
   "remap.dryRunOk": "The map is valid. Nothing was written (--dry-run).",
-  "remap.verify.turn": "Turn the {control}..."
+  "remap.verify.turn": "Turn the {control}...",
+  "setup.word.skip": "skip",
+  "setup.word.none": "none",
+  "setup.word.retry": "r,retry"
 }

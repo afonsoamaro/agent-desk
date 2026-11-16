@@ -226,5 +226,8 @@
   "remap.keysStillReachApps": "As teclas ainda chegam ao app em foco como teclas F; o agent-desk ainda não as bloqueia.",
   "remap.unverified": "O mapa foi gravado mas não foi conferido. Rode agent-desk remap de novo para conferir.",
   "remap.dryRunOk": "O mapa é válido. Nada foi gravado (--dry-run).",
-  "remap.verify.turn": "Gire o {control}..."
+  "remap.verify.turn": "Gire o {control}...",
+  "setup.word.skip": "pular",
+  "setup.word.none": "nenhum,nenhuma",
+  "setup.word.retry": "r,repetir"
 }
