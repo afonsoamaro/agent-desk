@@ -202,3 +202,12 @@ Do not touch the daemon, the host, the views' rendering, the virtual display, `V
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 2: `DisplayProbe`, `OpenedDisplay` and `Rotation` are the contract FN-14 will implement, and `stored_identity` is the write side of FN-08's matching rule. Stop, run `check`, and show the Protocols before building the flow.
+
+## Spike result
+Run on the real pad (agent-desk map) from iTerm2, daemon stopped, with `PadListener` over `IOKitBackend` and `select` on stdin polled every 50 ms.
+- A typed line and a pad press are both seen, whichever comes first. Enumerating and listening needed nothing but Input Monitoring; the listener saw the pad 0.05 s after start.
+- **The HID press reaches the process before the terminal receives what the pad types.** A `tcflush` right after the press (0 ms) missed the bytes once in two tries: the next typed line was `'\x1b[1;2Pok\n'`. A flush 200 ms after the press left nothing. So the console waits a short settle time after a press before flushing.
+- In every case `clean_answer` reduced the line to `ok`, including `'\x10\x10ok\n'` after key 3 (F20 is Ctrl+P in iTerm2). The doubled firmware report reaches the focused app too: every press typed its sequence twice.
+- With echo on, the sequences show on screen (`^[[1;2P^[[1;2P`) next to the following line. Cosmetic: the bindings check already turns echo off (FN-09's `verify_controls`), and the questions that also take a typed answer keep echo on so the person sees what they type.
+- Ctrl+C during the poll raises `KeyboardInterrupt` normally and leaves echo as it was.
+- The flush did not leave pad bytes in the answer, so the keyboard-only fallback is not needed.
