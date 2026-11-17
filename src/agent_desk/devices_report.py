@@ -36,3 +36,16 @@ def candidate_line(candidate: Candidate, present: list[Identity], loc: str) -> s
     parts += [visible(candidate.name, NAME_CHARS), t(f"devices.status.{candidate.status}", loc)]
     text = "  ".join(parts)
     return f"{text} ({t(candidate.note, loc)})" if candidate.note else text
+
+
+def driver_lines(name: str, driver: DeviceLister, selected: Identity | None, loc: str) -> list[str]:
+    """The block of one driver: its name, then one line per device, indented as `devices`."""
+    lines = [f"  {visible(name, NAME_CHARS)}"]
+    try:
+        candidates = driver.candidates(selected)
+    except Exception:
+        return [*lines, f"    {t('devices.failed', loc)}"]
+    if not candidates:
+        return [*lines, f"    {t('devices.empty', loc)}"]
+    present = [c.identity for c in candidates]
+    return [*lines, *(f"    {candidate_line(c, present, loc)}" for c in candidates)]

@@ -193,9 +193,8 @@ def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
     import os
 
     from agent_desk import config, paths
-    from agent_desk.devices_report import candidate_line, listers
+    from agent_desk.devices_report import driver_lines, listers
     from agent_desk.i18n import t
-    from agent_desk.safe_text import visible
 
     path = paths.config_file()
     try:
@@ -212,17 +211,8 @@ def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
         if not drivers:
             print(f"  {t('devices.noDrivers', loc)}")
         for name, driver in drivers:
-            print(f"  {visible(name, 64)}")
-            try:
-                candidates = driver.candidates(selected.get(role))
-            except Exception:
-                print(f"    {t('devices.failed', loc)}")
-                continue
-            if not candidates:
-                print(f"    {t('devices.empty', loc)}")
-            present = [c.identity for c in candidates]
-            for candidate in candidates:
-                print(f"    {candidate_line(candidate, present, loc)}")
+            for text in driver_lines(name, driver, selected.get(role), loc):
+                print(text)
     return 0
 
 
