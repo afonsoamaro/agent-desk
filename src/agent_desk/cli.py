@@ -193,8 +193,7 @@ def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
     import os
 
     from agent_desk import config, paths
-    from agent_desk.core.devices import Candidate, DeviceLister, Identity, needs_location
-    from agent_desk.core.registry import load_group
+    from agent_desk.devices_report import candidate_line, listers
     from agent_desk.i18n import t
     from agent_desk.safe_text import visible
 
@@ -205,30 +204,14 @@ def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
         print(exc.message(path, loc), file=sys.stderr)
         return 1
 
-    def line(candidate: Candidate, present: list[Identity]) -> str:
-        identity = candidate.identity
-        parts = [identity.id_text(), visible(identity.serial, 64) if identity.serial else "-"]
-        if identity.location is not None and needs_location(identity, present):
-            parts.append(f"@{identity.location}")
-        parts += [visible(candidate.name, 64), t(f"devices.status.{candidate.status}", loc)]
-        text = "  ".join(parts)
-        return f"{text} ({t(candidate.note, loc)})" if candidate.note else text
-
     listed = list(eps) if eps is not None else None
     for group, role, title in _DEVICE_GROUPS:
         print(t(title, loc))
         found = None if listed is None else [e for e in listed if e.group == group]
-        listers: list[tuple[str, DeviceLister]] = []
-        for name, factory in load_group(group, found).items():
-            try:
-                driver = factory() if callable(factory) else None
-            except Exception:
-                driver = None
-            if isinstance(driver, DeviceLister):
-                listers.append((name, driver))
-        if not listers:
+        drivers = listers(group, found)
+        if not drivers:
             print(f"  {t('devices.noDrivers', loc)}")
-        for name, driver in listers:
+        for name, driver in drivers:
             print(f"  {visible(name, 64)}")
             try:
                 candidates = driver.candidates(selected.get(role))
@@ -239,7 +222,7 @@ def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
                 print(f"    {t('devices.empty', loc)}")
             present = [c.identity for c in candidates]
             for candidate in candidates:
-                print(f"    {line(candidate, present)}")
+                print(f"    {candidate_line(candidate, present, loc)}")
     return 0
 
 
