@@ -13,7 +13,6 @@ if TYPE_CHECKING:
     import argparse
     from importlib.metadata import EntryPoint
 
-    from agent_desk.core.devices import Role
 
 COMMANDS = (
     "run",
@@ -182,19 +181,12 @@ def _open(loc: str) -> int:
     return 0
 
 
-_DEVICE_GROUPS: tuple[tuple[str, Role, str], ...] = (
-    ("agent_desk.inputs", "pad", "devices.group.input"),
-    ("agent_desk.displays", "display", "devices.group.display"),
-)
-
-
 def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
     """One block per driver group, one line per device a driver sees. Opens no device."""
     import os
 
     from agent_desk import config, paths
-    from agent_desk.devices_report import driver_lines, listers
-    from agent_desk.i18n import t
+    from agent_desk.devices_report import DEVICE_GROUPS, group_lines, listers
 
     path = paths.config_file()
     try:
@@ -204,15 +196,10 @@ def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
         return 1
 
     listed = list(eps) if eps is not None else None
-    for group, role, title in _DEVICE_GROUPS:
-        print(t(title, loc))
+    for group, role, title in DEVICE_GROUPS:
         found = None if listed is None else [e for e in listed if e.group == group]
-        drivers = listers(group, found)
-        if not drivers:
-            print(f"  {t('devices.noDrivers', loc)}")
-        for name, driver in drivers:
-            for text in driver_lines(name, driver, selected.get(role), loc):
-                print(text)
+        for text in group_lines(title, listers(group, found), selected.get(role), loc):
+            print(text)
     return 0
 
 
