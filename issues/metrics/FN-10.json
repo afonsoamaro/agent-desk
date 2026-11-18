@@ -1,0 +1,35 @@
+{
+  "issue": "FN-10",
+  "verdict": "approved",
+  "score": 95,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 25,
+    "tests": 19,
+    "security": 15,
+    "reuse": 13,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 31.85,
+    "verification_usd": 1.68,
+    "total_usd": 33.53
+  },
+  "time": {
+    "wall_clock_min": 2313,
+    "active_min": 190
+  },
+  "interactions": {
+    "user_messages": 12
+  },
+  "notes": "Spike on the real pad first (terminal and pad read at once, settle 200 ms before the flush); checkpoint after the display contract. Mutation pass 13/13 after one added model test. The manual check found that FN-09's echo-off hid every pad press from IOKit in iTerm2 (10/0/20 presses in a probe); hide_typing removed from setup and remap by owner decision, with a pty regression test. Wall clock includes the owner's absence overnight. Checks run with LANG=en_US.UTF-8 (FN-19)."
+}
