@@ -1,7 +1,9 @@
 name: CI
 
 on:
-  pull_request:
+  # CI-01: no pull_request trigger. Run `check` locally before the PR; push to main is the gate for CD.
+  # Dispatch this workflow on a branch when a PR is risky enough to want a remote run.
+  workflow_dispatch:
   push:
     branches: [main]
 
