@@ -202,3 +202,36 @@ Do not touch the daemon, the host, the views' rendering, the virtual display, `V
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 2: `DisplayProbe`, `OpenedDisplay` and `Rotation` are the contract FN-14 will implement, and `stored_identity` is the write side of FN-08's matching rule. Stop, run `check`, and show the Protocols before building the flow.
+
+## Spike result
+Run on the real pad (agent-desk map) from iTerm2, daemon stopped, with `PadListener` over `IOKitBackend` and `select` on stdin polled every 50 ms.
+- A typed line and a pad press are both seen, whichever comes first. Enumerating and listening needed nothing but Input Monitoring; the listener saw the pad 0.05 s after start.
+- **The HID press reaches the process before the terminal receives what the pad types.** A `tcflush` right after the press (0 ms) missed the bytes once in two tries: the next typed line was `'\x1b[1;2Pok\n'`. A flush 200 ms after the press left nothing. So the console waits a short settle time after a press before flushing.
+- In every case `clean_answer` reduced the line to `ok`, including `'\x10\x10ok\n'` after key 3 (F20 is Ctrl+P in iTerm2). The doubled firmware report reaches the focused app too: every press typed its sequence twice.
+- With echo on, the sequences show on screen (`^[[1;2P^[[1;2P`) next to the following line. Cosmetic: the bindings check already turns echo off (FN-09's `verify_controls`), and the questions that also take a typed answer keep echo on so the person sees what they type.
+- Ctrl+C during the poll raises `KeyboardInterrupt` normally and leaves echo as it was.
+- The flush did not leave pad bytes in the answer, so the keyboard-only fallback is not needed.
+
+## Execution notes
+- **Deviations from the plan.**
+  - The config functions are `config.read` and `config.write`, not `load` and `dump`.
+  - The steps live in four modules instead of one `steps.py`, to keep each under about 200 lines: `setup/answers.py` (what an answer means, the press sources), `setup/pad.py` (pad, remap, bindings), `setup/display.py` (display, rotation, the key frame), `setup/finish.py` (views, summary, write, notes).
+  - `SetupDeps` takes `app` (the permission app) instead of `env`, and `display_listers` instead of `display_probes`: every display driver is listed, and only the `DisplayProbe` ones are offered. `Timeouts` has only `press`; the yes or no on a display waits with no limit.
+  - `verify_controls` takes any `PressSource` instead of a `PadListener` (a type change only), so the bindings check reads only the chosen pad's presses. `remap._control` is now the public `control_name`.
+  - The `devices` formatter moved to `src/agent_desk/devices_report.py` in three refactor commits: `listers`, `candidate_line`, `driver_lines`, `group_lines` and `DEVICE_GROUPS`.
+  - `TerminalConsole(eof_cancels=True)` makes `confirm` raise at the end of input, as `choose` and `await_answer` always do, so setup cancels instead of taking a default. Remap keeps the default.
+  - The console flushes 200 ms after a press (`SETTLE`), as the spike measured, and a line of only escape sequences right after an ignored press is not taken as Enter.
+  - Presses from a pad other than the chosen one never answer (`FromDevice`); the plan did not say.
+  - Enter on "is this the screen?" answers yes for the configured display and no for any other, so a re-run keeps the configured one.
+  - The media warning before the pad press is always printed: the map is unknown until the press.
+  - `Access.UNKNOWN` skips the pad step, as `remap` does.
+  - Catalog keys added to the plan's list: `setup.pad.kept`, `setup.pad.cleared`, `setup.bindings.pair`, `setup.bindings.unchanged`, `setup.bindings.role.*`, `setup.summary.noPad`, `setup.summary.defaultBindings`, `setup.summary.allViews`.
+- **Mutation pass:** 13 of 13 killed, after one fix. The daemon refusal, the stop-listener-before-remap, "nothing changed, no write", the carry-over of untouched fields, the location rule in `stored_identity`, the permutation check, the pad-answer filter, the flush before the prompt, the flush after a press, the `finally` that closes the listener and displays, closing a display answered no and the other-pad filter were killed at once. The forced `approval` survived: the insert after it covered every tested case but one (no list before and `approval` answered no, which must still write no list). A model test now pins that case.
+- **Check:** lint, `mypy --strict` (macOS and `--platform linux`), 2048 tests (127 new, 1 skipped) and `uv build`, all green.
+- **Verification commands:** `AGENT_DESK_CONFIG=$(mktemp -d)/config.toml uv run agent-desk setup < /dev/null` exits 1 with the terminal message and creates no file.
+- **Found by the manual check, fixed (owner's decision).** The bindings check never received a press: "key 1 did not arrive in time" on every run, while the pad step and the re-learn, which keep the echo on, read the pad normally. A probe on the pad measured 10 presses with echo on, 0 with echo off and 20 once back on, in the same listener: with the echo off, iTerm2 treats the terminal as a password prompt and macOS stops delivering keyboard input to other readers. FN-09's `hide_typing` (echo off while the pad is pressed, added after FN-09's own manual check) is gone, from setup and from `remap`; the pad's sequences now show on screen during the check. A pty test checks that the echo stays on while `verify_controls` waits, and fails with the echo turned off.
+- **Manual check on the pad** (iTerm2, pt-BR, daemon stopped, `AGENT_DESK_CONFIG` in a temporary folder, after the fix):
+  - `setup`: key 1 picked the pad ("Pad escolhido: 1189:8890.", "Este pad já usa as teclas do agent-desk."), no remap offer, the virtual display only, the six controls received ("Os seis controles chegam."), Enter to keep, Enter for usage, Enter to write. The file holds only `[devices.pad] id = "1189:8890"` (no location with one pad, no views list), and `agent-desk devices` shows the pad `selecionado`.
+  - `setup` again with Enter everywhere: "Mantendo o pad atual.", "Nada mudou. A configuração não foi tocada.", and `stat` gave the same mtime and size before and after (`1794967810 31`).
+  - With `agent-desk run` up in another tab, `setup` refused at once with the daemon message and asked nothing.
+  - `agent-desk open` showed the hook request (`echo hello from FN-10`) on the virtual display; key 1 on the pad answered it and the display went back to "Nenhum pedido pendente".

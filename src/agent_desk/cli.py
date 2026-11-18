@@ -13,7 +13,6 @@ if TYPE_CHECKING:
     import argparse
     from importlib.metadata import EntryPoint
 
-    from agent_desk.core.devices import Role
 
 COMMANDS = (
     "run",
@@ -182,21 +181,12 @@ def _open(loc: str) -> int:
     return 0
 
 
-_DEVICE_GROUPS: tuple[tuple[str, Role, str], ...] = (
-    ("agent_desk.inputs", "pad", "devices.group.input"),
-    ("agent_desk.displays", "display", "devices.group.display"),
-)
-
-
 def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
     """One block per driver group, one line per device a driver sees. Opens no device."""
     import os
 
     from agent_desk import config, paths
-    from agent_desk.core.devices import Candidate, DeviceLister, Identity, needs_location
-    from agent_desk.core.registry import load_group
-    from agent_desk.i18n import t
-    from agent_desk.safe_text import visible
+    from agent_desk.devices_report import DEVICE_GROUPS, group_lines, listers
 
     path = paths.config_file()
     try:
@@ -205,41 +195,11 @@ def _devices(loc: str, eps: Iterable[EntryPoint] | None) -> int:
         print(exc.message(path, loc), file=sys.stderr)
         return 1
 
-    def line(candidate: Candidate, present: list[Identity]) -> str:
-        identity = candidate.identity
-        parts = [identity.id_text(), visible(identity.serial, 64) if identity.serial else "-"]
-        if identity.location is not None and needs_location(identity, present):
-            parts.append(f"@{identity.location}")
-        parts += [visible(candidate.name, 64), t(f"devices.status.{candidate.status}", loc)]
-        text = "  ".join(parts)
-        return f"{text} ({t(candidate.note, loc)})" if candidate.note else text
-
     listed = list(eps) if eps is not None else None
-    for group, role, title in _DEVICE_GROUPS:
-        print(t(title, loc))
+    for group, role, title in DEVICE_GROUPS:
         found = None if listed is None else [e for e in listed if e.group == group]
-        listers: list[tuple[str, DeviceLister]] = []
-        for name, factory in load_group(group, found).items():
-            try:
-                driver = factory() if callable(factory) else None
-            except Exception:
-                driver = None
-            if isinstance(driver, DeviceLister):
-                listers.append((name, driver))
-        if not listers:
-            print(f"  {t('devices.noDrivers', loc)}")
-        for name, driver in listers:
-            print(f"  {visible(name, 64)}")
-            try:
-                candidates = driver.candidates(selected.get(role))
-            except Exception:
-                print(f"    {t('devices.failed', loc)}")
-                continue
-            if not candidates:
-                print(f"    {t('devices.empty', loc)}")
-            present = [c.identity for c in candidates]
-            for candidate in candidates:
-                print(f"    {line(candidate, present)}")
+        for text in group_lines(title, listers(group, found), selected.get(role), loc):
+            print(text)
     return 0
 
 
@@ -287,6 +247,14 @@ def _remap(args: argparse.Namespace, loc: str) -> int:
     return remap.exit_code(outcome)
 
 
+def _setup(loc: str) -> int:
+    import os
+
+    from agent_desk.setup import default_setup_deps, run_setup
+
+    return run_setup(default_setup_deps(os.environ, loc))
+
+
 def _hook(event_name: str) -> int:
     import os
     from datetime import UTC, datetime
@@ -320,6 +288,7 @@ def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None 
         "install-hooks": lambda: _hooks_command(args, loc, install=True),
         "uninstall-hooks": lambda: _hooks_command(args, loc, install=False),
         "remap": lambda: _remap(args, loc),
+        "setup": lambda: _setup(loc),
     }
     handler = handlers.get(args.command)
     if handler is not None:

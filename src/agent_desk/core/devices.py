@@ -12,7 +12,7 @@ is stored only when two identical pads were connected at selection time.
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, Protocol, runtime_checkable
 
 _ID = re.compile(r"[0-9a-f]{4}:[0-9a-f]{4}")
@@ -96,6 +96,19 @@ def match(selected: Identity, present: Sequence[Identity]) -> Match:
 def needs_location(identity: Identity, present: Sequence[Identity]) -> bool:
     """True when another present device has the same model: only its location tells them apart."""
     return any(p != identity and p.same_model(identity) for p in present)
+
+
+def stored_identity(chosen: Identity, present: Sequence[Identity]) -> Identity:
+    """What to write for `chosen`, the write side of `match`.
+
+    The location follows the port, so it is kept only when `match` could not find `chosen`
+    among the present devices without it (another device of the same vendor and product that
+    the serial does not tell apart). With one pad, the pad is found on any port.
+    """
+    bare = replace(chosen, location=None)
+    if match(bare, present) == Match("found", chosen):
+        return bare
+    return chosen
 
 
 @dataclass(frozen=True, slots=True)

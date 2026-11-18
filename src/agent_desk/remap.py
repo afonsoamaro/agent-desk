@@ -19,7 +19,7 @@ from importlib.resources import files
 from typing import Literal
 
 from agent_desk import paths
-from agent_desk.console import Console
+from agent_desk.console import Console, PressSource
 from agent_desk.core.devices import DeviceInfo
 from agent_desk.core.inputs import GenericInput
 from agent_desk.daemon.transport import is_running
@@ -147,7 +147,8 @@ def default_deps(env: Mapping[str, str]) -> RemapDeps:
     )
 
 
-def _control(control: GenericInput, loc: str) -> str:
+def control_name(control: GenericInput, loc: str) -> str:
+    """The name of a control as the person reads it ("key 1", "knob left")."""
     return t(_CONTROL_KEYS[control], loc)
 
 
@@ -161,7 +162,7 @@ def _say_table(console: Console, pad_map: PadMap, loc: str) -> None:
     console.say(t("remap.table.header", loc, map=pad_map.name))
     for control, token in pad_map.controls():
         key = token.upper() if pad_map is AGENT_DESK else t("remap.kind.media", loc, name=token)
-        console.say(t("remap.table.row", loc, control=_control(control, loc), name=key))
+        console.say(t("remap.table.row", loc, control=control_name(control, loc), name=key))
 
 
 def _say_mismatch(
@@ -172,12 +173,12 @@ def _say_mismatch(
     if got.kind not in (expected_kind, "unknown"):
         console.say(t("remap.verify.otherMap", loc, kind=t(f"remap.kindName.{got.kind}", loc)))
         return
-    got_name = _control(got.input, loc) if got.input else t("remap.verify.unknownKey", loc)
-    console.say(t("remap.verify.mismatch", loc, expected=_control(control, loc), got=got_name))
+    got_name = control_name(got.input, loc) if got.input else t("remap.verify.unknownKey", loc)
+    console.say(t("remap.verify.mismatch", loc, expected=control_name(control, loc), got=got_name))
 
 
 def verify_controls(
-    listener: PadListener,
+    listener: PressSource,
     console: Console,
     expected: tuple[tuple[GenericInput, int, int], ...],
     loc: str,
@@ -189,14 +190,13 @@ def verify_controls(
     A press with the expected page and usage confirms the control; a repeat of a control already
     confirmed is ignored (a held key repeats); any other press stops with `mismatch`. Nothing in
     `timeout` seconds stops with `timeout`. The listener must already be started. The terminal's
-    echo is off meanwhile, so what the pad types does not land between the lines.
+    echo stays on (see `agent_desk.console`): turning it off stops the pad's presses.
     """
-    with console.hide_typing():
-        return _verify(listener, console, expected, loc, timeout)
+    return _verify(listener, console, expected, loc, timeout)
 
 
 def _verify(
-    listener: PadListener,
+    listener: PressSource,
     console: Console,
     expected: tuple[tuple[GenericInput, int, int], ...],
     loc: str,
@@ -206,7 +206,7 @@ def _verify(
     for want in expected:
         control, page, usage = want
         ask = "remap.verify.turn" if control in _TURNS else "remap.verify.press"
-        console.say(t(ask, loc, control=_control(control, loc)))
+        console.say(t(ask, loc, control=control_name(control, loc)))
         deadline = time.monotonic() + timeout
         while True:
             remaining = deadline - time.monotonic()
@@ -214,10 +214,10 @@ def _verify(
             if press is None:
                 if time.monotonic() < deadline:
                     continue
-                console.say(t("remap.verify.timeout", loc, control=_control(control, loc)))
+                console.say(t("remap.verify.timeout", loc, control=control_name(control, loc)))
                 return VerifyResult("timeout", control)
             if (press.page, press.usage) == (page, usage):
-                console.say(t("remap.verify.ok", loc, control=_control(control, loc)))
+                console.say(t("remap.verify.ok", loc, control=control_name(control, loc)))
                 confirmed.add((page, usage))
                 break
             if (press.page, press.usage) in confirmed:

@@ -126,33 +126,27 @@ def test_on_a_terminal_what_was_typed_before_the_question_is_discarded() -> None
         os.close(terminal)
 
 
-def test_hiding_typing_on_a_stream_is_harmless() -> None:
-    console, out = _console("y\n")
-    with console.hide_typing():
-        console.say("press")
-    assert out.getvalue() == "press\n"
-
-
 @pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX pty")
-def test_hiding_typing_turns_the_echo_off_and_always_back_on() -> None:
+def test_the_controls_check_leaves_the_terminal_echo_on() -> None:
+    # With echo off, iTerm2 enables secure input and the pad's presses stop reaching IOKit.
     import termios
+
+    from agent_desk.remap import verify_controls
 
     controller, terminal = os.openpty()
     try:
         stdin = os.fdopen(terminal, "r", closefd=False)
+        echo_when_asked: list[bool] = []
+
+        class Listener:
+            def next_press(self, timeout: float) -> None:
+                echo_when_asked.append(bool(termios.tcgetattr(terminal)[3] & termios.ECHO))
+                return None
+
         console = TerminalConsole(stdin, io.StringIO(), "en")
-
-        def echo() -> bool:
-            return bool(termios.tcgetattr(terminal)[3] & termios.ECHO)
-
-        assert echo()
-        with console.hide_typing():
-            assert not echo()
-        assert echo()
-        with pytest.raises(KeyboardInterrupt), console.hide_typing():
-            assert not echo()
-            raise KeyboardInterrupt
-        assert echo()
+        expected = (("key1", 0x07, 0x68),)
+        verify_controls(Listener(), console, expected, "en", timeout=0.05)  # type: ignore[arg-type]
+        assert echo_when_asked and all(echo_when_asked)
     finally:
         os.close(controller)
         os.close(terminal)
