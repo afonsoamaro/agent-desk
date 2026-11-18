@@ -450,22 +450,6 @@ def test_the_keys_are_pressed_and_the_knob_is_turned() -> None:
     ]
 
 
-def test_typing_is_hidden_while_the_controls_are_pressed_and_only_then() -> None:
-    rig = Rig()
-    hidden_when_asked: list[bool] = []
-    console = ScriptedConsole([True, False])
-
-    def on_say(text: str) -> None:
-        if text.startswith(("Press ", "Turn ")):
-            hidden_when_asked.append(console.hidden)
-        rig.on_say(text)
-
-    console._on_say = on_say
-    assert remap_pad("agent-desk", console, rig.deps(), LOC) is RemapOutcome.VERIFIED
-    assert hidden_when_asked == [True] * 6
-    assert console.hid_typing == 1 and console.hidden is False
-
-
 def test_a_ctrl_c_during_the_check_is_unverified_and_closes_the_listener() -> None:
     rig = Rig()
 
@@ -477,7 +461,6 @@ def test_a_ctrl_c_during_the_check_is_unverified_and_closes_the_listener() -> No
     got = remap_pad("agent-desk", console, rig.deps(), LOC)
     assert got is RemapOutcome.WRITTEN_UNVERIFIED
     assert rig.backend.stopped == 1
-    assert console.hidden is False  # the echo comes back after a Ctrl+C
 
 
 # --- exit codes, logs, catalog --------------------------------------------------------------

@@ -3,9 +3,12 @@
 The pad is a keyboard. While someone presses its keys during a check, the focused terminal may
 receive what they type (iTerm2 turns F20 into Ctrl+P and the other F keys into escape
 sequences). So before every question the pending input is thrown away, and escape sequences and
-control characters are removed from the answer: a stray key never becomes a yes. While the
-pad is being pressed on purpose, `hide_typing` turns the terminal's echo off, so those sequences
-do not land on screen in the middle of the check's lines.
+control characters are removed from the answer: a stray key never becomes a yes.
+
+The terminal's echo is never turned off, even though the pad's sequences then show on screen
+while it is pressed: iTerm2 takes a terminal without echo for a password prompt, and from then
+on macOS stops delivering keyboard input to other readers, the pad's IOKit listener included
+(measured in FN-10's manual check: 10 presses with echo on, 0 with it off, 20 once back on).
 
 Setup also takes answers from the pad itself (`await_answer`): it polls the terminal and the
 pad's listener in turns, and the first of a typed line or a press is the answer. The HID press
@@ -14,14 +17,12 @@ thrown away only `SETTLE` seconds after a press (measured in FN-10's spike: 0 ms
 bytes, 200 ms never did).
 """
 
-import contextlib
 import os
 import re
 import select
 import sys
 import time
-from collections.abc import Iterator, Mapping
-from contextlib import AbstractContextManager
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, TextIO
 
@@ -42,10 +43,6 @@ class Console(Protocol):
     def say(self, text: str) -> None: ...
 
     def confirm(self, prompt: str, *, default: bool) -> bool: ...
-
-    def hide_typing(self) -> AbstractContextManager[None]:
-        """While open, what is typed into the terminal is not shown (the pad is being pressed)."""
-        ...
 
 
 class PressSource(Protocol):
@@ -143,30 +140,6 @@ def _tty_fd(stream: TextIO) -> int | None:
     return fd if os.isatty(fd) else None
 
 
-@contextlib.contextmanager
-def _echo_off(stream: TextIO) -> Iterator[None]:
-    """Turn the terminal's echo off, and always back on, even on Ctrl+C."""
-    fd = _tty_fd(stream)
-    if fd is None or sys.platform == "win32":
-        yield
-        return
-    import termios
-
-    try:
-        saved = termios.tcgetattr(fd)
-    except termios.error:
-        yield
-        return
-    quiet = list(saved)
-    quiet[3] &= ~termios.ECHO
-    try:
-        termios.tcsetattr(fd, termios.TCSANOW, quiet)
-        yield
-    finally:
-        with contextlib.suppress(termios.error):
-            termios.tcsetattr(fd, termios.TCSANOW, saved)
-
-
 def _discard_pending(stream: TextIO) -> None:
     """Throw away what was typed before the question. Only a real terminal has such a buffer."""
     fd = _tty_fd(stream)
@@ -218,9 +191,6 @@ class TerminalConsole:
 
     def say(self, text: str) -> None:
         print(text, file=self._out, flush=True)
-
-    def hide_typing(self) -> AbstractContextManager[None]:
-        return _echo_off(self._in)
 
     def confirm(self, prompt: str, *, default: bool) -> bool:
         hint = t("console.defaultYes" if default else "console.defaultNo", self._loc)

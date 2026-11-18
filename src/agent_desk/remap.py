@@ -190,10 +190,9 @@ def verify_controls(
     A press with the expected page and usage confirms the control; a repeat of a control already
     confirmed is ignored (a held key repeats); any other press stops with `mismatch`. Nothing in
     `timeout` seconds stops with `timeout`. The listener must already be started. The terminal's
-    echo is off meanwhile, so what the pad types does not land between the lines.
+    echo stays on (see `agent_desk.console`): turning it off stops the pad's presses.
     """
-    with console.hide_typing():
-        return _verify(listener, console, expected, loc, timeout)
+    return _verify(listener, console, expected, loc, timeout)
 
 
 def _verify(
