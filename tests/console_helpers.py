@@ -22,11 +22,15 @@ from tests.ch57x_helpers import PAD, FakeBackend
 
 @dataclass(frozen=True, slots=True)
 class PadPress:
-    """The fake backend emits this press from `device`; the console then waits for it."""
+    """The fake backend emits this press from `device`; the console then waits for it.
+
+    With `ignored`, the listener is expected to drop it (another device): the next item answers.
+    """
 
     page: int
     usage: int
     device: DeviceInfo = PAD
+    ignored: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +51,11 @@ class EndOfInput:
 Item = bool | str | PadPress | Timeout | Interrupt | EndOfInput | None
 
 _ts = itertools.count(1000)
+
+
+def next_ts() -> float:
+    """A fresh timestamp, a second after the last: the listener's debouncer never drops it."""
+    return float(next(_ts))
 
 
 class ScriptedConsole:
@@ -132,10 +141,13 @@ class ScriptedConsole:
                 return TimedOut()
             assert isinstance(item, PadPress), f"{item!r} cannot answer {prompt}"
             assert self.pad is not None, "a PadPress needs the console's fake backend"
-            self.pad.press(item.page, item.usage, next(_ts), device=item.device)
-            press = listener.next_press(1.0)
-            assert press is not None, f"the listener did not deliver {item!r}"
-            if not pad_answers or press.input in pad_answers:
+            self.pad.press(item.page, item.usage, next_ts(), device=item.device)
+            press = listener.next_press(0.2 if item.ignored else 1.0)
+            if item.ignored:
+                assert press is None, f"the listener delivered {item!r}"
+            else:
+                assert press is not None, f"the listener did not deliver {item!r}"
+            if press is not None and (not pad_answers or press.input in pad_answers):
                 mapped = pad_answers.get(press.input) if press.input is not None else None
                 return Pressed(press, mapped)
             item = self._raise_for(self.answers.pop(0) if self.answers else None)
