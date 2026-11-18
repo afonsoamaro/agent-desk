@@ -211,3 +211,21 @@ Run on the real pad (agent-desk map) from iTerm2, daemon stopped, with `PadListe
 - With echo on, the sequences show on screen (`^[[1;2P^[[1;2P`) next to the following line. Cosmetic: the bindings check already turns echo off (FN-09's `verify_controls`), and the questions that also take a typed answer keep echo on so the person sees what they type.
 - Ctrl+C during the poll raises `KeyboardInterrupt` normally and leaves echo as it was.
 - The flush did not leave pad bytes in the answer, so the keyboard-only fallback is not needed.
+
+## Execution notes
+- **Deviations from the plan.**
+  - The config functions are `config.read` and `config.write`, not `load` and `dump`.
+  - The steps live in four modules instead of one `steps.py`, to keep each under about 200 lines: `setup/answers.py` (what an answer means, the press sources), `setup/pad.py` (pad, remap, bindings), `setup/display.py` (display, rotation, the key frame), `setup/finish.py` (views, summary, write, notes).
+  - `SetupDeps` takes `app` (the permission app) instead of `env`, and `display_listers` instead of `display_probes`: every display driver is listed, and only the `DisplayProbe` ones are offered. `Timeouts` has only `press`; the yes or no on a display waits with no limit.
+  - `verify_controls` takes any `PressSource` instead of a `PadListener` (a type change only), so the bindings check reads only the chosen pad's presses. `remap._control` is now the public `control_name`.
+  - The `devices` formatter moved to `src/agent_desk/devices_report.py` in three refactor commits: `listers`, `candidate_line`, `driver_lines`, `group_lines` and `DEVICE_GROUPS`.
+  - `TerminalConsole(eof_cancels=True)` makes `confirm` raise at the end of input, as `choose` and `await_answer` always do, so setup cancels instead of taking a default. Remap keeps the default.
+  - The console flushes 200 ms after a press (`SETTLE`), as the spike measured, and a line of only escape sequences right after an ignored press is not taken as Enter.
+  - Presses from a pad other than the chosen one never answer (`FromDevice`); the plan did not say.
+  - Enter on "is this the screen?" answers yes for the configured display and no for any other, so a re-run keeps the configured one.
+  - The media warning before the pad press is always printed: the map is unknown until the press.
+  - `Access.UNKNOWN` skips the pad step, as `remap` does.
+  - Catalog keys added to the plan's list: `setup.pad.kept`, `setup.pad.cleared`, `setup.bindings.pair`, `setup.bindings.unchanged`, `setup.bindings.role.*`, `setup.summary.noPad`, `setup.summary.defaultBindings`, `setup.summary.allViews`.
+- **Mutation pass:** 13 of 13 killed, after one fix. The daemon refusal, the stop-listener-before-remap, "nothing changed, no write", the carry-over of untouched fields, the location rule in `stored_identity`, the permutation check, the pad-answer filter, the flush before the prompt, the flush after a press, the `finally` that closes the listener and displays, closing a display answered no and the other-pad filter were killed at once. The forced `approval` survived: the insert after it covered every tested case but one (no list before and `approval` answered no, which must still write no list). A model test now pins that case.
+- **Check:** lint, `mypy --strict` (macOS and `--platform linux`), 2048 tests (127 new, 1 skipped) and `uv build`, all green.
+- **Verification commands:** `AGENT_DESK_CONFIG=$(mktemp -d)/config.toml uv run agent-desk setup < /dev/null` exits 1 with the terminal message and creates no file.
