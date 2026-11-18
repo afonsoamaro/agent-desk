@@ -208,6 +208,8 @@ def test_turning_a_view_on_appends_it() -> None:
 def test_approval_is_forced_on() -> None:
     assert views_after(None, INSTALLED, {"approval": False, "usage": False}) == ("approval",)
     assert views_after(("usage",), INSTALLED, {}) == ("approval", "usage")
+    # Forced on before deciding whether a list is needed at all: still every view, so no list.
+    assert views_after(None, INSTALLED, {"approval": False}) is None
 
 
 def test_a_name_that_is_not_installed_is_kept_where_it_was() -> None:
