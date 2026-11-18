@@ -247,6 +247,14 @@ def _remap(args: argparse.Namespace, loc: str) -> int:
     return remap.exit_code(outcome)
 
 
+def _setup(loc: str) -> int:
+    import os
+
+    from agent_desk.setup import default_setup_deps, run_setup
+
+    return run_setup(default_setup_deps(os.environ, loc))
+
+
 def _hook(event_name: str) -> int:
     import os
     from datetime import UTC, datetime
@@ -280,6 +288,7 @@ def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None 
         "install-hooks": lambda: _hooks_command(args, loc, install=True),
         "uninstall-hooks": lambda: _hooks_command(args, loc, install=False),
         "remap": lambda: _remap(args, loc),
+        "setup": lambda: _setup(loc),
     }
     handler = handlers.get(args.command)
     if handler is not None:

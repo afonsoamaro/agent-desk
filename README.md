@@ -151,6 +151,24 @@ Out of the box the pad sends media keys, so every press also plays, pauses or ch
 
 The maps are in `src/agent_desk/inputs/ch57x/keymaps/` in the tool's own format, so you can also feed one to the tool by hand: `ch57x-keyboard-tool --product-id 34960 upload keymaps/agent-desk.yaml`.
 
+## Setup
+
+`agent-desk setup` takes you from "plugged in" to a config file without knowing any USB id. It asks one question at a time in the terminal and writes the file once, at the end.
+
+1. It lists the devices every driver sees, in the same format as `agent-desk devices`.
+2. **Pad.** "Press any key on the pad you want to use": the first device that sends a key is the pad, whatever its map. With two identical pads, the one you pressed is stored with its location. If the pad has never been remapped, that press also plays or pauses music; setup says so before waiting.
+3. **Remap.** If the press was a media key (or any key agent-desk does not know), setup explains why and offers `agent-desk remap`, with the remap's own table and confirmation. Setup goes on whatever you answer: a pad that was not remapped still works, it only leaks into the Mac.
+4. **Display.** The virtual display (`agent-desk open`) is always on and needs nothing. Each physical display shows a test frame and setup asks "is this the screen?", then cycles the rotations until the arrow points up. No physical display driver ships yet, so today this step only says the virtual display is on.
+5. **Bindings.** With a pad, it shows the default controls and asks you to press each one once (the same check `remap` runs). If you do not keep them, you press the control that should act as key 1, key 2, key 3 and the knob press, in turn. Only those four can be rearranged, and each control is used once.
+6. **Views.** Whether to show each installed view. `approval` is always on.
+7. A summary, "Write the config?" (default yes), and a note about the Input Monitoring permission when a pad is configured.
+
+- **Answer with the pad or the keyboard.** On a display question, key 1 is yes and key 2 is no, as the test frame shows; `y` and `n` work too. A press from a second pad never answers.
+- **Enter keeps the current value** in every step, so running setup again edits the config instead of starting over, and Enter at every question leaves the file untouched (not even its modification time changes). `skip` is the same as Enter; `none` removes the pad or the display. Everything setup does not ask about (`locale`, `[plugins]`, view names that are not installed) is kept as it was.
+- **Every step can be skipped.** Skipping the pad leaves a virtual-display-only config, which works.
+- **It refuses while agent-desk runs**, because the daemon would read every key you press here. It also refuses without a terminal, and with a config it cannot read (it never overwrites a file it could not parse).
+- Ctrl+C, or the end of input, before the write leaves the file as it was. A remap that already happened stays.
+
 ## Devices and configuration
 
 `agent-desk devices` lists, per driver, the devices it sees now: the id, the serial (`-` when the device has none), the location when two identical devices are connected, the name and the status (`selected`, `available` or `unsupported`, with the reason). It opens no device. It exits 1 when the config file is invalid.

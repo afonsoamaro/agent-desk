@@ -1,5 +1,6 @@
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -26,7 +27,6 @@ def test_help_lists_all_ten_subcommands(capsys: pytest.CaptureFixture[str]) -> N
 @pytest.mark.parametrize(
     "argv",
     [
-        ["setup"],
         ["service", "install"],
     ],
 )
@@ -56,3 +56,17 @@ def test_hook_with_garbage_stdin_exits_0_and_prints_nothing() -> None:
     )
     assert result.returncode == 0
     assert result.stdout == b""
+
+
+def test_setup_without_a_terminal_exits_1_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import io
+
+    config_file = tmp_path / "config.toml"
+    monkeypatch.setenv("AGENT_DESK_CONFIG", str(config_file))
+    monkeypatch.setenv("AGENT_DESK_LOCALE", "en")
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    assert main(["setup"]) == 1
+    assert "needs a terminal" in capsys.readouterr().out
+    assert not config_file.exists()
