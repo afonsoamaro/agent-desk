@@ -230,7 +230,7 @@ Claude Code sends suggested permission updates with some requests (for example, 
 
 ## Previewing views
 
-`agent-desk preview <view> --out <dir>` renders a view's mock frames to PNG files without any device, daemon or agent. The approval view writes fourteen frames, seven situations in both orientations (480×320 landscape and 320×480 portrait):
+`agent-desk preview <view> --out <dir>` renders a view's mock frames to PNG files without any device, daemon or agent. The approval view writes twenty-two frames, eleven situations in both orientations (480×320 landscape and 320×480 portrait):
 
 ```
 agent-desk preview approval --out frames
@@ -245,8 +245,10 @@ agent-desk preview approval --out frames
 | `offer` | The short command with a suggested rule: the knob hint says the next press offers "always allow" |
 | `always-allow` | The two-step confirmation for a suggested permission rule |
 | `empty` | No pending requests |
+| `quota-none`, `quota-low`, `quota-full` | The short command with the quota indicator showing no data, 0% and 100% |
+| `quota-header` | A long session name and task next to the indicator |
 
-The usage view (what the agent sessions consumed) writes ten frames, five situations in both orientations. They are drawn from mock data only: the real view reads your local transcripts in a later issue.
+The usage view (what the agent sessions consumed) writes fourteen frames, seven situations in both orientations. They are drawn from mock data only: the real view reads your local transcripts in a later issue.
 
 ```
 agent-desk preview usage --out frames
@@ -259,8 +261,18 @@ agent-desk preview usage --out frames
 | `week` | This week, seven projects: the top five with a bar relative to the largest, then "+2 more" |
 | `week-cost` | The week with a cost cell |
 | `empty` | "No sessions yet today" |
+| `quota-none`, `quota-full` | The week with no quota data and at the limit |
 
 Numbers, money and times follow the active locale (`AGENT_DESK_LOCALE`, or the system's): `12,345` and `$12.34` in English, `12.345` and `US$ 12,34` in Portuguese, `12.345` and `12,34 US$` in Spanish; from a million up they are compact (`4.2M`, `4,2 mi`, `4,2 M`).
+
+### Quota indicator
+
+Every frame of the approval and usage views, the view-error frame and the banner's frame show how much of the agent's allowance is already used: the session window and the week, as two percentages on a row right above the strip. Where the row has room it reads `session 25% · week 68%`, else `25% / 68%`. The usage view also shows them as two labeled bars under its summary, and its update time moves to the left of that row. The boot and setup frames do not show it, since no data exists yet.
+
+- Each number takes a theme color by how much is used: normal below 60%, warning from 60%, critical from 75%. The number is always printed, so the color is never the only signal.
+- No data (the source is unavailable, or it sent anything but a whole number from 0 to 100) shows `-`, muted. A stale or invented number is never shown as current.
+- The row is reserved whenever a frame has a quota, data or not, so nothing moves when the numbers come and go. The card above gives up one row for it.
+- The previews use mock numbers; reading the real ones comes in a later issue.
 
 The frames the engine shows outside any view (boot, setup, a view that failed, the missing-pad banner) have their own preview, `system`. It writes twelve frames: boot, setup key prompt, view error and banner in both orientations, and the setup test frame in four (landscape, portrait, and both turned half a revolution, which is how a display mounted upside down shows it):
 
