@@ -1,4 +1,4 @@
-"""Number, money and time text for the usage view, per locale.
+"""Number, money, percent and time text for the views, per locale.
 
 The project has no formatting library at runtime, so this is a small table for the three
 supported locales. Tests compare it with CLDR (through Babel, a dev-only dependency), except for

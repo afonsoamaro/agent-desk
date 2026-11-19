@@ -6,7 +6,7 @@ from babel.numbers import format_compact_decimal, format_currency, format_decima
 from babel.numbers import format_percent as babel_percent
 
 from agent_desk.i18n import LOCALES
-from agent_desk.views.usage.numbers import (
+from agent_desk.views.numbers import (
     NBSP,
     format_compact,
     format_count,

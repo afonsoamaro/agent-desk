@@ -14,15 +14,15 @@ from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.contract import Bindings, with_knob_hint
 from agent_desk.views.fonts import font
-from agent_desk.views.strip import Binding, draw_strip
-from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
-from agent_desk.views.usage.model import Period, ProjectUsage, Totals, UsageModel
-from agent_desk.views.usage.numbers import (
+from agent_desk.views.numbers import (
     format_compact,
     format_count,
     format_money,
     format_time,
 )
+from agent_desk.views.strip import Binding, draw_strip
+from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
+from agent_desk.views.usage.model import Period, ProjectUsage, Totals, UsageModel
 
 MAX_ROWS = 5
 MIN_BAR = 40  # narrowest bar column worth drawing, in pixels
