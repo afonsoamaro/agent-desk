@@ -289,5 +289,8 @@
   "setup.remapped.beforeCancel": "El pad ya se había reprogramado antes de cancelar y sigue reprogramado.",
   "setup.note.inputMonitoring": "agent-desk solo lee el pad con el permiso de Monitorización de entrada. {app} lo tiene; agent-desk run desde otra terminal, o el servicio, también lo necesita.",
   "setup.note.virtualOnly": "Solo la pantalla virtual: ejecuta agent-desk run y luego agent-desk open.",
-  "setup.note.remapLater": "El pad no se reprogramó. Ejecuta agent-desk remap cuando quieras."
+  "setup.note.remapLater": "El pad no se reprogramó. Ejecuta agent-desk remap cuando quieras.",
+  "quota.session": "sesión",
+  "quota.week": "semana",
+  "quota.none": "-"
 }

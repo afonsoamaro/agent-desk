@@ -1,0 +1,35 @@
+{
+  "issue": "PP-05",
+  "verdict": "approved",
+  "score": 95,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 24,
+    "tests": 19,
+    "security": 15,
+    "reuse": 15,
+    "architecture": 9,
+    "guidelines": 9,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 26.3,
+    "verification_usd": 1.4,
+    "total_usd": 27.7
+  },
+  "time": {
+    "wall_clock_min": 2084,
+    "active_min": 34
+  },
+  "interactions": {
+    "user_messages": 2
+  },
+  "notes": "Human gate on rendered variants: the owner chose position B (row above the strip), kept boot and setup without the indicator, and set the thresholds to 60/75. The number formatters moved to views/numbers.py to break an import cycle (refactor commit). Mutation pass 13/13 after one added test (error panel on a short screen). The implementation cost includes the tail of the FN-10 session that ran on this branch's first hours. Checks run with LANG=en_US.UTF-8 (FN-19)."
+}

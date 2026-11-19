@@ -17,6 +17,7 @@ from agent_desk.views.approval.model import ApprovalModel
 from agent_desk.views.contract import KNOB, Bindings, with_knob_hint
 from agent_desk.views.fonts import font
 from agent_desk.views.orientation import SIZES, Orientation, orientation_of
+from agent_desk.views.quota import Quota, draw_compact
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
 
@@ -168,28 +169,39 @@ class RenderedFrame:
 
 
 def render(
-    model: ApprovalModel | None, orientation: Orientation, theme: Theme, loc: str | None = None
+    model: ApprovalModel | None,
+    orientation: Orientation,
+    theme: Theme,
+    loc: str | None = None,
+    quota: Quota | None = None,
 ) -> Image.Image:
-    return render_frame(model, SIZES[orientation], theme, loc).image
+    return render_frame(model, SIZES[orientation], theme, loc, quota).image
 
 
 def render_frame(
-    model: ApprovalModel | None, size: tuple[int, int], theme: Theme, loc: str | None = None
+    model: ApprovalModel | None,
+    size: tuple[int, int],
+    theme: Theme,
+    loc: str | None = None,
+    quota: Quota | None = None,
 ) -> RenderedFrame:
     """Draw a frame at any display size, and say how much of the card did not fit.
 
     A request with a rule to offer gets the "always" hint on its strip only when the whole card is
     on screen. The strip's height can depend on its hint, and the card's on the strip, so such a
     frame is drawn with the plain hint first and with the "always" hint only when that still
-    leaves nothing hidden."""
+    leaves nothing hidden.
+
+    With a `quota`, the row right above the strip holds the quota indicator and the card ends
+    above it; without one (until FN-18 wires the numbers) the frame is as before."""
     if model is not None and model.offer and not model.confirming:
-        plain = _draw(model, size, theme, loc, offered=False)
+        plain = _draw(model, size, theme, loc, quota, offered=False)
         if plain.hidden_below == 0:
-            hinted = _draw(model, size, theme, loc, offered=True)
+            hinted = _draw(model, size, theme, loc, quota, offered=True)
             if hinted.hidden_below == 0:
                 return hinted
         return plain
-    return _draw(model, size, theme, loc, offered=False)
+    return _draw(model, size, theme, loc, quota, offered=False)
 
 
 def _draw(
@@ -197,6 +209,7 @@ def _draw(
     size: tuple[int, int],
     theme: Theme,
     loc: str | None,
+    quota: Quota | None,
     *,
     offered: bool,
 ) -> RenderedFrame:
@@ -216,6 +229,8 @@ def _draw(
         offered=offered,
     )
     strip_top = draw_strip(draw, theme, size, strip.keys, strip.hint, strip.hint_short)
+    if quota is not None:
+        strip_top = draw_compact(draw, theme, size, strip_top, quota, loc)
 
     if model is None:
         title = font("regular", fonts.title)

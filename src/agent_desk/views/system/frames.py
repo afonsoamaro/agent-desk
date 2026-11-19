@@ -13,6 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.fonts import font
+from agent_desk.views.quota import Quota, draw_compact
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
 
@@ -136,9 +137,15 @@ def render_setup_key(size: tuple[int, int], theme: Theme, loc: str | None) -> Im
 
 
 def render_error(
-    size: tuple[int, int], theme: Theme, loc: str | None, view_name: str, error_id: str
+    size: tuple[int, int],
+    theme: Theme,
+    loc: str | None,
+    view_name: str,
+    error_id: str,
+    quota: Quota | None = None,
 ) -> Image.Image:
-    """A view failed and was disabled: its name, a short error id, and the knob to move on."""
+    """A view failed and was disabled: its name, a short error id, and the knob to move on.
+    The user is looking at it mid-session, so it carries the quota indicator when given one."""
     width, _ = size
     palette, material, fonts = theme.palette, theme.material, theme.font_sizes
     space = material.spacing
@@ -147,6 +154,8 @@ def render_error(
     strip_top = draw_strip(
         draw, theme, size, (), f"{KNOB_HINT} {t('approval.knob.next', loc)}", KNOB_HINT
     )
+    if quota is not None:
+        strip_top = draw_compact(draw, theme, size, strip_top, quota, loc)
     inner = width - 2 * space.md
     heading, body, small = (
         font("bold", fonts.title),

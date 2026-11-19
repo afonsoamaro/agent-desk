@@ -19,6 +19,8 @@ from agent_desk.views.fonts import font
 from agent_desk.views.text import columns_for
 
 FRAMES = {"short", "long", "edit", "mcp", "offer", "always-allow", "empty"}
+# PP-05 adds one frame per quota state, and a long header next to the indicator.
+QUOTA_FRAMES = {"quota-none", "quota-low", "quota-full", "quota-header"}
 THEME = get_theme("dark")
 
 
@@ -85,9 +87,9 @@ def test_a_long_tool_name_and_target_wrap_and_are_counted() -> None:
     assert "".join(r.text for r in layout.visible if r.style == "target") == target
 
 
-def test_mock_frames_are_the_fourteen_expected_names_and_sizes() -> None:
+def test_mock_frames_are_the_twenty_two_expected_names_and_sizes() -> None:
     frames = ApprovalView().mock_frames()
-    assert set(frames) == {f"{n}-{o}" for n in FRAMES for o in SIZES}
+    assert set(frames) == {f"{n}-{o}" for n in FRAMES | QUOTA_FRAMES for o in SIZES}
     for name, image in frames.items():
         orientation = name.rsplit("-", 1)[1]
         assert image.size == SIZES["landscape" if orientation == "landscape" else "portrait"]
@@ -171,13 +173,13 @@ def test_the_view_is_registered_as_an_entry_point() -> None:
     assert "approval" in names
 
 
-def test_the_preview_command_writes_fourteen_pngs_from_the_installed_entry_point(
+def test_the_preview_command_writes_twenty_two_pngs_from_the_installed_entry_point(
     tmp_path: Path,
 ) -> None:
     out = tmp_path / "frames"
     assert main(["preview", "approval", "--out", str(out)]) == 0
     written = sorted(out.glob("*.png"))
-    assert len(written) == 14
+    assert len(written) == 22
     assert {"offer-landscape.png", "offer-portrait.png"} <= {p.name for p in written}
     sizes = set()
     for path in written:

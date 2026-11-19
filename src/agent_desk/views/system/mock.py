@@ -7,6 +7,7 @@ from agent_desk.theme import Mode, get_theme
 from agent_desk.views.approval.mock import mock_models
 from agent_desk.views.approval.render import render
 from agent_desk.views.orientation import SIZES
+from agent_desk.views.quota import MOCK
 from agent_desk.views.system.banner import compose_banner
 from agent_desk.views.system.frames import (
     OrientationKey,
@@ -35,9 +36,13 @@ def mock_frames(mode: Mode = "dark", loc: str | None = None) -> dict[str, Image.
         key: OrientationKey = "landscape" if orientation == "landscape" else "portrait"
         frames[f"boot-{orientation}"] = render_boot(size, theme, loc, VERSION)
         frames[f"setup-key-{orientation}"] = render_setup_key(size, theme, loc)
-        frames[f"view-error-{orientation}"] = render_error(size, theme, loc, VIEW_NAME, ERROR_ID)
+        frames[f"view-error-{orientation}"] = render_error(
+            size, theme, loc, VIEW_NAME, ERROR_ID, MOCK
+        )
         frames[f"banner-{orientation}"] = compose_banner(
-            render(short, orientation, theme, loc), t("system.banner.padDisconnected", loc), theme
+            render(short, orientation, theme, loc, MOCK),
+            t("system.banner.padDisconnected", loc),
+            theme,
         )
         frames[f"setup-test-{orientation}"] = render_setup_test(size, theme, loc, key)
         # A display mounted upside down shows the frame turned half a revolution.

@@ -3,13 +3,15 @@ import datetime
 import pytest
 from babel.dates import format_time as babel_time
 from babel.numbers import format_compact_decimal, format_currency, format_decimal
+from babel.numbers import format_percent as babel_percent
 
 from agent_desk.i18n import LOCALES
-from agent_desk.views.usage.numbers import (
+from agent_desk.views.numbers import (
     NBSP,
     format_compact,
     format_count,
     format_money,
+    format_percent,
     format_time,
 )
 
@@ -113,3 +115,18 @@ def test_a_value_that_rounds_up_a_unit_differs_from_cldr_on_purpose(loc: str, ou
     )
     assert cldr.replace(NBSP, "") == "1000" + ("M" if loc != "pt-BR" else "mi")
     assert format_compact(999_950_000, loc) == ours
+
+
+@pytest.mark.parametrize("loc", LOCALES)
+@pytest.mark.parametrize("n", [0, 1, 25, 87, 100])
+def test_percent_matches_cldr(loc: str, n: int) -> None:
+    assert format_percent(n, loc) == babel_percent(n / 100, locale=BABEL[loc])
+
+
+@pytest.mark.parametrize(("n", "shown"), [(-5, 0), (101, 100), (250, 100)])
+def test_percent_is_clamped_to_0_and_100(n: int, shown: int) -> None:
+    assert format_percent(n, "en") == f"{shown}%"
+
+
+def test_spanish_percent_uses_a_no_break_space() -> None:
+    assert format_percent(25, "es") == f"25{NBSP}%"

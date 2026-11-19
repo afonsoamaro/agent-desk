@@ -22,7 +22,9 @@ THEME = get_theme("dark")
 PAL, SPACE, FS = THEME.palette, THEME.material.spacing, THEME.font_sizes
 LANDSCAPE, PORTRAIT = SIZES["landscape"], SIZES["portrait"]
 FRAMES = {"today", "today-cost", "week", "week-cost", "empty"}
-NAMES = {f"{f}-{o}" for f in FRAMES for o in SIZES}
+# PP-05 adds the week with no quota data and at the limit.
+QUOTA_FRAMES = {"quota-none", "quota-full"}
+NAMES = {f"{f}-{o}" for f in FRAMES | QUOTA_FRAMES for o in SIZES}
 HOSTILE = [
     "rm‮ -rf /",
     "echo \x1b[31mred\x1b[0m",
@@ -78,7 +80,7 @@ def _bar_widths(image: Image.Image) -> tuple[list[int], int]:
     return widths, primary[first] + muted[first]
 
 
-def test_there_are_exactly_the_ten_frames_at_the_right_size() -> None:
+def test_there_are_exactly_the_fourteen_frames_at_the_right_size() -> None:
     frames = _frames("en", "dark")
     assert set(frames) == NAMES
     for name, image in frames.items():
@@ -284,7 +286,7 @@ def test_the_empty_state_says_so_in_every_locale() -> None:
 def test_usage_is_previewable_through_its_entry_point(tmp_path: Path) -> None:
     out = tmp_path / "frames"
     assert main(["preview", "usage", "--out", str(out)]) == 0
-    assert len(list(out.glob("*.png"))) == 10
+    assert len(list(out.glob("*.png"))) == 14
     assert "usage" in {ep.name for ep in entry_points(group="agent_desk.views")}
 
 
