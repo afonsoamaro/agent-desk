@@ -161,3 +161,9 @@ Mock data only: `25% / 87%` (normal and warning), `0% / 0%`, `100% / 100%`, `Non
 
 ## Checkpoint
 - `Checkpoint: nao`. The human gate in step 1 is a layout choice, not a contract.
+
+## Layout decision
+Gate held on 2026-11-18 with variants A and B rendered on the approval `short` and long-header frames, the usage `week-cost` frame, the banner composed on top and the four states, in both orientations (pt-BR).
+- **Position B**, chosen by the owner: the compact indicator sits right-aligned on a one-line row right above the strip divider, in every view and orientation. In the usage view it shares the row with the update time, which moves to the left. The row costs one line of card height everywhere and never meets the banner, so `compose_banner` needs no `reserve_right` and is not changed.
+- **Boot and setup frames stay without the indicator** (owner confirmed); the error frame and the banner's frames show it.
+- **Thresholds: warning from 60%, critical from 75%** used (owner's values, replacing the planned 80 and 95).
