@@ -31,6 +31,8 @@ _STYLES = {
     ),
     "es": _Style(".", ",", ((10**6, f"{NBSP}M"),), f"{{}}{NBSP}US$", "24h-bare"),
 }
+# CLDR's percent pattern: `25%` in en and pt-BR, `25` + no-break space + `%` in es.
+_PERCENT = {"en": "{}%", "pt-BR": "{}%", "es": f"{{}}{NBSP}%"}
 
 
 def _style(loc: str | None) -> _Style:
@@ -40,6 +42,13 @@ def _style(loc: str | None) -> _Style:
 
 def _grouped(n: int, sep: str) -> str:
     return f"{n:,}".replace(",", sep)
+
+
+def format_percent(n: int, loc: str | None = None) -> str:
+    """A whole percentage, clamped to 0..100: `25%` (en, pt-BR) or `25 %` (es)."""
+    use = loc or resolve_locale()
+    pattern = _PERCENT[use if use in LOCALES else DEFAULT_LOCALE]
+    return pattern.format(min(100, max(0, int(n))))
 
 
 def format_count(n: int, loc: str | None = None) -> str:
