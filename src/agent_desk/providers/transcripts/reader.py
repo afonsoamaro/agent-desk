@@ -58,8 +58,7 @@ def _walk(directory: str, depth: int) -> Iterator[os.DirEntry[str]]:
         return
     for entry in entries:
         try:
-            if entry.is_symlink():
-                continue
+            # `follow_symlinks=False`: a link is neither a directory to walk nor a file to read.
             if entry.is_dir(follow_symlinks=False):
                 if depth < MAX_DEPTH:
                     yield from _walk(entry.path, depth + 1)

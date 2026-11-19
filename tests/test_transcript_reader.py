@@ -190,10 +190,13 @@ def test_links_inside_the_root_are_never_followed(tree: Path, tmp_path: Path) ->
     outside = tmp_path / "outside"
     write(outside / "secret.jsonl", assistant(output=4242))
     (tree / "linked-dir").symlink_to(outside, target_is_directory=True)
-    (tree / "-work-b-api" / "linked.jsonl").symlink_to(outside / "secret.jsonl")
-    sink = Sink()
-    scan(TranscriptReader(), tree, sink)
+    link = tree / "-work-b-api" / "linked.jsonl"
+    link.symlink_to(outside / "secret.jsonl")
+    sink, opener = Sink(), CountingOpener()
+    scan(TranscriptReader(opener=opener), tree, sink)
     assert 4242 not in sink.outputs
+    # Two layers, each enough: the walk never yields a link, and `O_NOFOLLOW` refuses one.
+    assert str(link) not in {path for path, _ in opener.opened}
 
 
 def test_the_root_itself_may_be_a_link(tree: Path, tmp_path: Path) -> None:
