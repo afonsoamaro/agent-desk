@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from agent_desk.views.approval.content import build_model, format_suggestion
 from agent_desk.views.approval.model import ApprovalModel
+from agent_desk.views.quota import MOCK, MOCK_STATES, Quota
 
 SESSION = "billing-api"
 
@@ -115,3 +116,18 @@ def mock_models(loc: str | None = None) -> dict[str, ApprovalModel | None]:
         "always-allow": confirm,
         "empty": None,
     }
+
+
+def quota_frames(loc: str | None = None) -> dict[str, tuple[ApprovalModel, Quota]]:
+    """The extra frames for the quota indicator: each state on the short request, and a long
+    header (session and task) with the mock quota, to prove the indicator does not crowd it."""
+    short = mock_models(loc)["short"]
+    assert short is not None
+    long_header = replace(
+        short,
+        session_label="checkout-redesign-feature-branch-experiment",
+        description="Refactor the whole payment provider integration and its retry policy",
+    )
+    frames = {name: (short, quota) for name, quota in MOCK_STATES.items()}
+    frames["quota-header"] = (long_header, MOCK)
+    return frames

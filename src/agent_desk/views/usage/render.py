@@ -20,6 +20,7 @@ from agent_desk.views.numbers import (
     format_money,
     format_time,
 )
+from agent_desk.views.quota import Quota, draw_block, draw_compact
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
 from agent_desk.views.usage.model import Period, ProjectUsage, Totals, UsageModel
@@ -135,9 +136,17 @@ def _draw_rows(
 
 
 def render_usage(
-    model: UsageModel | None, size: tuple[int, int], theme: Theme, loc: str | None = None
+    model: UsageModel | None,
+    size: tuple[int, int],
+    theme: Theme,
+    loc: str | None = None,
+    quota: Quota | None = None,
 ) -> Image.Image:
-    """Draw a frame at any display size. `None` is the empty state (nothing yet today)."""
+    """Draw a frame at any display size. `None` is the empty state (nothing yet today).
+
+    With a `quota`, the row above the strip carries the compact indicator on the right (the
+    update time moves to the left of that row) and the complete block sits under the summary;
+    the project rows keep whatever height is left, by their capacity rule."""
     width, _ = size
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     image = Image.new("RGB", size, palette.background)
@@ -148,6 +157,7 @@ def render_usage(
 
     strip = usage_bindings(period, loc)
     strip_top = draw_strip(draw, theme, size, strip.keys, strip.hint, strip.hint_short)
+    quota_row = strip_top - row
 
     title = t("usage.title", loc)
     draw.text((space.md, space.sm), title, font=bold, fill=palette.primary)
@@ -162,6 +172,8 @@ def render_usage(
     y += space.sm
 
     if model is None:
+        if quota is not None:
+            strip_top = draw_compact(draw, theme, size, strip_top, quota, loc)
         big = font("regular", fonts.title)
         lines = wrap_chars(t("usage.empty.today", loc), columns_for(big, width - 2 * space.md))
         line_height = fonts.title + space.xs
@@ -173,9 +185,17 @@ def render_usage(
         return image
 
     updated = t("usage.updated", loc, time=format_time(model.updated_at, loc))
-    updated_x = width - space.md - regular.getlength(updated)
-    draw.text((updated_x, strip_top - row), updated, font=regular, fill=palette.muted_foreground)
+    updated_w = regular.getlength(updated)
+    if quota is None:
+        updated_x = width - space.md - updated_w
+    else:
+        updated_x = space.md
+        room = width - 2 * space.md - updated_w - space.md
+        draw_compact(draw, theme, size, strip_top, quota, loc, room)
+    draw.text((updated_x, quota_row), updated, font=regular, fill=palette.muted_foreground)
     y = _draw_summary(draw, theme, width, y, _cells(model.totals, loc)) + space.xs
+    if quota is not None:
+        y = draw_block(draw, theme, width, y, quota, loc) + space.xs
     _draw_rows(
         draw, theme, width, y, strip_top - row - space.sm, _clean(model.projects, regular), loc
     )
