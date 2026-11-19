@@ -8,6 +8,8 @@ projects as fit (at most five) and fold the rest into `+N more`. Every color, si
 comes from the theme, and every project name is made fully visible before it is laid out.
 """
 
+from typing import Literal
+
 from PIL import Image, ImageDraw, ImageFont
 
 from agent_desk.i18n import t
@@ -24,6 +26,8 @@ from agent_desk.views.quota import Quota, draw_block, draw_compact
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
 from agent_desk.views.usage.model import Period, ProjectUsage, Totals, UsageModel
+
+Notice = Literal["empty.today", "empty.week", "loading", "unavailable"]
 
 MAX_ROWS = 5
 MIN_BAR = 40  # narrowest bar column worth drawing, in pixels
@@ -141,8 +145,12 @@ def render_usage(
     theme: Theme,
     loc: str | None = None,
     quota: Quota | None = None,
+    *,
+    notice: Notice = "empty.today",
+    period: Period = "today",
 ) -> Image.Image:
-    """Draw a frame at any display size. `None` is the empty state (nothing yet today).
+    """Draw a frame at any display size. With no model the frame is one centred `notice` (the
+    empty day or week, the data still loading, no transcripts), and the strip marks `period`.
 
     With a `quota`, the row above the strip carries the compact indicator on the right (the
     update time moves to the left of that row) and the complete block sits under the summary;
@@ -153,7 +161,7 @@ def render_usage(
     draw = ImageDraw.Draw(image)
     regular, bold = font("regular", fonts.small), font("bold", fonts.small)
     row = fonts.small + space.xs
-    period = model.period if model is not None else "today"
+    period = model.period if model is not None else period
 
     strip = usage_bindings(period, loc)
     strip_top = draw_strip(draw, theme, size, strip.keys, strip.hint, strip.hint_short)
@@ -175,7 +183,7 @@ def render_usage(
         if quota is not None:
             strip_top = draw_compact(draw, theme, size, strip_top, quota, loc)
         big = font("regular", fonts.title)
-        lines = wrap_chars(t("usage.empty.today", loc), columns_for(big, width - 2 * space.md))
+        lines = wrap_chars(t(f"usage.{notice}", loc), columns_for(big, width - 2 * space.md))
         line_height = fonts.title + space.xs
         top = y + (strip_top - y - line_height * len(lines)) / 2
         for text in lines:

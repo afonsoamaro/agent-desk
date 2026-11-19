@@ -12,7 +12,8 @@ import logging
 import os
 import socket
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import cast, get_args
@@ -20,13 +21,17 @@ from typing import cast, get_args
 from opentelemetry.trace import Tracer
 
 from agent_desk import paths
-from agent_desk.config import Config, ConfigStore, unknown_views
+from agent_desk.config import Config, ConfigError, ConfigStore, unknown_views
+from agent_desk.config import read as read_config
 from agent_desk.core.devices import DeviceSelector
 from agent_desk.core.events import Decision, Event, EventKind
 from agent_desk.core.inputs import GenericInput, InputDriver, InputEvent, InputSink
+from agent_desk.core.providers import DataProvider
+from agent_desk.core.usage import Rates, UsageData, check_usage
 from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog
 from agent_desk.daemon.host import ViewHost
+from agent_desk.daemon.providers import ProviderPoller
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.daemon.transport import (
     WIRE_VERSION,
@@ -44,6 +49,8 @@ from agent_desk.i18n import resolve_locale, t
 from agent_desk.inputs.ch57x import InputPermissionError
 from agent_desk.telemetry import setup_telemetry
 from agent_desk.views.approval.live import ApprovalLiveView
+from agent_desk.views.contract import LiveView
+from agent_desk.views.usage.live import UsageLiveView
 
 SOCKET_NAME = "d.sock"
 DEFAULT_WEB_PORT = 4230
@@ -145,6 +152,30 @@ class RemapSink:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class UsageSettings:
+    """What a usage provider factory gets when the daemon starts: the config read at start, the
+    live price table (a price change applies at the next read) and the daemon's tracer."""
+
+    config: Config
+    rates: Callable[[], Mapping[str, Rates]]
+    tracer: Tracer
+
+
+type UsageFactory = Callable[[UsageSettings], DataProvider[object] | None]
+
+USAGE_TIMEOUT = 300.0  # seconds: a first read of a large week took 46 s in FN-13's spike
+
+
+def _views(enabled: tuple[str, ...] | None) -> dict[str, LiveView]:
+    """The live views, in knob order. `views.enabled` filters them; approval is always kept:
+    without it a pending request would be invisible."""
+    views: dict[str, LiveView] = {"approval": ApprovalLiveView(), "usage": UsageLiveView()}
+    if enabled is None:
+        return views
+    return {name: view for name, view in views.items() if name == "approval" or name in enabled}
+
+
 class Daemon:
     def __init__(
         self,
@@ -159,6 +190,8 @@ class Daemon:
         drivers: Sequence[InputDriver] = (),
         config_path: Path | None = None,
         config_poll: float = CONFIG_POLL,
+        usage: UsageFactory | None = None,
+        usage_interval: float | None = None,
     ) -> None:
         e = os.environ if env is None else env
         self._runtime_dir = runtime_dir
@@ -172,7 +205,11 @@ class Daemon:
         # No displays or inputs yet: the pad, the virtual display and the screen drivers attach
         # themselves to the host as they come.
         locale = resolve_locale(e)
-        self.host = ViewHost(self.queue, {"approval": ApprovalLiveView()}, loc=locale)
+        enabled = self._initial_config(config_path).views_enabled  # applies at startup only
+        self.host = ViewHost(self.queue, _views(enabled), loc=locale, usage=self._usage_now)
+        self._usage_factory = usage
+        self._usage_interval = usage_interval
+        self._usage_poller: ProviderPoller[UsageData] | None = None
         self._host_task: asyncio.Task[None] | None = None
         self._locale = locale
         self._web_port = web_port_from(e) if web_port is None else web_port
@@ -190,6 +227,38 @@ class Daemon:
         self._stopped = asyncio.Event()
         self._handlers: set[asyncio.Task[None]] = set()
 
+    def _initial_config(self, path: Path | None) -> Config:
+        if path is None:
+            return Config()
+        try:
+            return read_config(path, self._uid)
+        except ConfigError:
+            return Config()
+
+    def _usage_now(self) -> UsageData | None:
+        poller = self._usage_poller
+        if poller is None or poller.latest is None:
+            return None
+        return poller.latest.value
+
+    def _start_usage(self) -> None:
+        """Start the usage provider. Never fatal: approvals do not depend on it."""
+        if self._usage_factory is None:
+            return
+        settings = UsageSettings(self.config, lambda: self.config.usage.prices, self._tracer)
+        try:
+            provider = self._usage_factory(settings)
+        except Exception as exc:
+            _log.warning("usage provider failed to start: %s", type(exc).__name__)
+            return
+        if provider is None:
+            return
+        interval = self._usage_interval or float(self.config.usage.refresh_seconds)
+        self._usage_poller = ProviderPoller(
+            "usage", provider, check_usage, interval=interval, timeout=USAGE_TIMEOUT
+        )
+        self._usage_poller.start()
+
     @property
     def socket_path(self) -> Path:
         return self._runtime_dir / SOCKET_NAME
@@ -205,6 +274,7 @@ class Daemon:
         await self._start_web()
         self._poll_config(first=True)  # before the drivers: the selection is known when they start
         self._start_inputs()
+        self._start_usage()
         if self._config_store is not None:
             self._config_task = asyncio.create_task(self._watch_config())
 
@@ -290,6 +360,9 @@ class Daemon:
             self._config_task = None
         for driver in self._drivers:
             driver.stop()  # first: a key must not reach a host that is shutting down
+        if self._usage_poller is not None:
+            await self._usage_poller.stop()
+            self._usage_poller = None
         if self._web is not None:
             remove_session(self._runtime_dir)  # first: `agent-desk open` must not find a dead token
             await self._web.stop()
