@@ -96,10 +96,12 @@ def row_height(theme: Theme) -> int:
 
 
 def slot(size: tuple[int, int], strip_top: int, theme: Theme) -> tuple[int, int, int, int]:
-    """The reserved row, edges inclusive: the full width between the margins, right above the
-    strip divider. The compact element never draws outside it."""
+    """The reserved row, edges inclusive: the width between the margins, right above the strip
+    divider. The compact element never draws outside it. The right edge is the margin itself:
+    right-aligned text ends at the margin, and the antialiasing of its last glyph can reach that
+    one column, as the strip's hint does."""
     space = theme.material.spacing
-    return (space.md, strip_top - row_height(theme), size[0] - space.md - 1, strip_top - 1)
+    return (space.md, strip_top - row_height(theme), size[0] - space.md, strip_top - 1)
 
 
 def compact_width(quota: Quota, loc: str | None, theme: Theme, *, labeled: bool) -> float:
@@ -124,7 +126,7 @@ def draw_compact(
     """
     space = theme.material.spacing
     x0, y0, x1, _ = slot(size, strip_top, theme)
-    room = x1 + 1 - x0 if room is None else room
+    room = x1 - x0 if room is None else room
     labeled = compact_width(quota, loc, theme, labeled=True) <= room
     face = font("regular", theme.font_sizes.small)
     pieces = segments(quota, loc, labeled=labeled)
