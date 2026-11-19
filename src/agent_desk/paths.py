@@ -31,6 +31,15 @@ def config_dir(env: Mapping[str, str] | None = None) -> Path:
     return base / APP_NAME
 
 
+def claude_projects_dir(env: Mapping[str, str] | None = None) -> Path:
+    """Where Claude Code keeps its session transcripts: `$CLAUDE_CONFIG_DIR/projects`, else
+    `~/.claude/projects`. A LaunchAgent does not inherit a shell's `CLAUDE_CONFIG_DIR`, so the
+    config can name the directory too (`usage.transcripts_dir`)."""
+    e = _environ(env)
+    base = Path(e["CLAUDE_CONFIG_DIR"]) if e.get("CLAUDE_CONFIG_DIR") else _home(e) / ".claude"
+    return base / "projects"
+
+
 def config_file(env: Mapping[str, str] | None = None) -> Path:
     """`AGENT_DESK_CONFIG` overrides the file, not the directory."""
     e = _environ(env)

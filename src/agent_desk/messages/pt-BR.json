@@ -292,5 +292,14 @@
   "setup.note.remapLater": "O pad não foi reprogramado. Rode agent-desk remap quando quiser.",
   "quota.session": "sessão",
   "quota.week": "semana",
-  "quota.none": "-"
+  "quota.none": "-",
+  "config.error.provider": "{path}: '{name}' precisa ser transcripts, none ou o nome de um provedor instalado.",
+  "config.error.refresh": "{path}: '{name}' precisa ser um número inteiro de segundos de 60 a 3600.",
+  "config.error.week_start": "{path}: '{name}' precisa ser monday ou sunday.",
+  "config.error.transcripts_dir": "{path}: '{name}' precisa ser um caminho absoluto.",
+  "config.error.model_key": "{path}: '{name}' precisa ser um id de modelo: letras minúsculas, dígitos, pontos e hífens.",
+  "config.error.rate": "{path}: '{name}' precisa ser um valor em dólares por milhão de tokens, de 0 a 10000.",
+  "usage.loading": "Lendo sessões…",
+  "usage.unavailable": "Nenhuma transcrição de sessão encontrada",
+  "usage.empty.week": "Nenhuma sessão nesta semana"
 }
