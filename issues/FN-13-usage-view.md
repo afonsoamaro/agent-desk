@@ -247,3 +247,16 @@ Do not touch the PP-02 layout, the theme, the strip, the approval view, the queu
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 4: `core/providers.py` and the poller are a shared contract (FN-18 builds on them and plugins will implement them). Stop, run `check`, show the Protocol, the factory signature, the validator rule and the poller's guarantees to the owner, and ask before building the transcript provider on top.
+
+## Spike result
+Run read only on the owner's transcripts (Claude Code 2.1.328), counts and timings only. The machine was under load from other sessions.
+- Fields unchanged from the planning measurement: on 19,021 assistant lines with usage from 50 random files of this week, `sessionId`, `cwd`, `timestamp` (all ending in `Z`), `message.id`, `message.model` are strings, `isSidechain` a bool, the four usage counts ints. `requestId` is missing on 29 lines, all synthetic (`<synthetic>` model), which are skipped anyway.
+- The substring filter missed 0 of those 19,021 lines.
+- Week window: 109 of 1,925 files, 508 MB. First read 46.2 s with a cold cache and no yield; 12.5 s with the 8 MiB yield and a warm cache. 13.5k responses and 14.9k repeated lines (the streamed duplicates), 52 synthetic lines. Peak RSS 57 MB.
+- Event-loop lag while the first read runs on a worker thread (a 10 ms sleeper): without the yield p50 20 ms, p99 133 ms, max 945 ms; with the yield p50 13 ms, p99 66 ms, max 136 ms. The yield stays.
+- A second read 0.2 s later opened 2 to 3 files (30 to 60 KB): the sessions being written at that moment, this one included. With nothing written it opens none (the reader tests pin that).
+
+## Measure decision
+Gate held on 2026-11-19 with the usage frames rendered from the owner's real transcripts (today and week, both orientations, pt-BR; the PNGs stayed in the scratchpad), once per measure.
+- **Per-project tokens: input including cache writes, plus output** (owner's choice, the recommended one). Cache reads stay in the `cache` cell only.
+- **The week starts on Monday** by default (owner's choice), configurable with `usage.week_start`.
