@@ -364,3 +364,14 @@ def test_the_virtual_page_frames_carry_the_indicator() -> None:
     for image in VirtualDisplayPreview("en").mock_frames().values():
         strip_top = _approval_strip_top(image.size)
         assert _count(image, PAL.warning, slot(image.size, strip_top, THEME)) > 0  # 68% warns
+
+
+def test_on_a_short_screen_the_error_panel_ends_above_the_indicator_row() -> None:
+    # 150 px high: the error id panel would reach the strip, so it is the reserved row that
+    # stops it. Without the reservation the panel's fill would run under the numbers.
+    size = (480, 150)
+    shown = render_error(size, THEME, "en", "usage", "view:usage#a3f9", Quota(90, 10))
+    strip_top = draw_strip(ImageDraw.Draw(Image.new("RGB", size)), THEME, size, (), "x", "x")
+    box = slot(size, strip_top, THEME)
+    assert _count(shown, PAL.muted, box) == 0
+    assert _count(shown, PAL.muted) > 0  # the panel is there, above the row
