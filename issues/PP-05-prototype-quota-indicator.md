@@ -167,3 +167,15 @@ Gate held on 2026-11-18 with variants A and B rendered on the approval `short` a
 - **Position B**, chosen by the owner: the compact indicator sits right-aligned on a one-line row right above the strip divider, in every view and orientation. In the usage view it shares the row with the update time, which moves to the left. The row costs one line of card height everywhere and never meets the banner, so `compose_banner` needs no `reserve_right` and is not changed.
 - **Boot and setup frames stay without the indicator** (owner confirmed); the error frame and the banner's frames show it.
 - **Thresholds: warning from 60%, critical from 75%** used (owner's values, replacing the planned 80 and 95).
+
+## Execution notes
+- **Deviations from the plan.**
+  - Position B (owner's choice), so `compose_banner` is untouched: the banner covers the first header row and the indicator sits above the strip, and they never meet. The `reserve_right` argument and its mutant are dropped.
+  - The thresholds are the owner's 60% and 75%. The mock quota is `25% / 68%` (normal and warning) instead of `25% / 87%`, which is critical with these thresholds; `quota-full` shows critical.
+  - The number formatters moved from `views/usage/numbers.py` to `views/numbers.py` (refactor commit, no behavior change; `tests/test_usage_numbers.py` became `tests/test_numbers.py`). `quota.py` needs `format_percent`, and importing it from inside the usage view made an import cycle (`quota` → `usage` package → `usage.render` → `quota`).
+  - `slot(size, strip_top, theme)` takes the strip top (the row sits on it) and is the whole row between the margins; its right edge is the margin column itself, because right-aligned text can put one antialiased pixel there, as the strip's hint does.
+  - No `quota.usage.title` key: the complete block has no heading, the two labels say what the bars are.
+  - The approval preview writes 22 frames, not 20: it already had seven situations (`offer` and `always-allow` came after the plan was written), plus the four `quota-*` frames, in both orientations.
+  - Without a `quota` argument a frame is drawn exactly as before, so the live views (which FN-18 wires) are unchanged; every preview frame passes the mock quota.
+- **Mutation pass:** 13 of 13 killed, after one added test. The percent clamp, both thresholds, the state color, the no-data rule and the bool rule, the approval row reservation, the bar proportion, the labeled-form fit, the usage block, the update time moving left and the mock quota on the preview frames were killed at once. The error frame's row reservation survived: its content is short on the regular sizes and never reaches the row. A test on a 150 px high error frame now shows the id panel stopping above the row.
+- **Looked at** every new and changed PNG of the approval, usage and system previews in pt-BR, and the usage frames in es (`25 %` with a no-break space): the numbers sit right-aligned above the strip, nothing overlaps the card, the project rows, the update time or the keys, the banner and the indicator are both readable, and boot and setup carry no indicator.
