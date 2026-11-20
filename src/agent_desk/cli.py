@@ -13,6 +13,9 @@ if TYPE_CHECKING:
     import argparse
     from importlib.metadata import EntryPoint
 
+    from agent_desk.core.providers import DataProvider
+    from agent_desk.daemon.server import UsageSettings
+
 
 COMMANDS = (
     "run",
@@ -118,6 +121,28 @@ def _inside(out: Path, name: str) -> Path | None:
     return target if root in target.parents else None
 
 
+def _usage_provider(settings: UsageSettings) -> DataProvider[object] | None:
+    """The configured usage provider: the transcripts by default, `none` for no data, or the
+    one entry point of that name in `agent_desk.providers`."""
+    from functools import partial
+
+    from agent_desk import paths
+    from agent_desk.daemon.providers import resolve_provider
+    from agent_desk.providers.transcripts import NAME, create_provider
+
+    usage = settings.config.usage
+    root = Path(usage.transcripts_dir) if usage.transcripts_dir else paths.claude_projects_dir()
+    transcripts = partial(
+        create_provider,
+        root=root,
+        home=str(Path.home()),
+        rates=settings.rates,
+        start=usage.week_start,
+        tracer=settings.tracer,
+    )
+    return resolve_provider(usage.provider, "usage", settings.config.plugins, {NAME: transcripts})
+
+
 def _run(loc: str) -> int:
     import asyncio
     import signal
@@ -129,13 +154,15 @@ def _run(loc: str) -> int:
     from agent_desk.inputs.ch57x import create_driver
 
     async def serve() -> None:
-        # The pad is wired here, not as the Daemon's default, so no test can reach real hardware.
+        # The pad and the transcripts are wired here, not as the Daemon's defaults, so no test
+        # can reach real hardware or the user's sessions.
         drivers = [d for d in (create_driver(),) if d is not None]
         daemon = Daemon(
             paths.runtime_dir(),
             data_dir=paths.data_dir(),
             drivers=drivers,
             config_path=paths.config_file(),
+            usage=_usage_provider,
         )
         await daemon.start()
         print(t("run.listening", loc, path=daemon.socket_path), file=sys.stderr)

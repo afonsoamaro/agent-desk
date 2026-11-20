@@ -292,5 +292,14 @@
   "setup.note.remapLater": "The pad was not remapped. Run agent-desk remap at any time.",
   "quota.session": "session",
   "quota.week": "week",
-  "quota.none": "-"
+  "quota.none": "-",
+  "config.error.provider": "{path}: '{name}' must be transcripts, none, or the name of an installed provider.",
+  "config.error.refresh": "{path}: '{name}' must be a whole number of seconds from 60 to 3600.",
+  "config.error.week_start": "{path}: '{name}' must be monday or sunday.",
+  "config.error.transcripts_dir": "{path}: '{name}' must be an absolute path.",
+  "config.error.model_key": "{path}: '{name}' must be a model id: lowercase letters, digits, dots and dashes.",
+  "config.error.rate": "{path}: '{name}' must be a number of US dollars per million tokens, from 0 to 10000.",
+  "usage.loading": "Reading sessions…",
+  "usage.unavailable": "No session transcripts found",
+  "usage.empty.week": "No sessions this week"
 }

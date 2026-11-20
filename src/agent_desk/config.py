@@ -15,18 +15,21 @@ not validate leaves the running config as it was and says why once.
 
 import contextlib
 import logging
+import math
 import os
+import re
 import stat
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 import tomli_w
 
 from agent_desk.core.devices import Identity, Role
 from agent_desk.core.inputs import GenericInput
+from agent_desk.core.usage import Rates
 from agent_desk.i18n import LOCALES, t
 from agent_desk.safe_text import visible
 
@@ -37,7 +40,14 @@ MAX_LOCATION = 0xFFFFFFFF
 ROTATIONS = (0, 90, 180, 270)
 INPUTS: tuple[GenericInput, ...] = get_args(GenericInput)
 ROLES: tuple[Role, ...] = get_args(Role)
-_TOP = ("locale", "devices", "display", "bindings", "views", "plugins")
+_TOP = ("locale", "devices", "display", "bindings", "views", "usage", "plugins")
+_USAGE = ("provider", "refresh_seconds", "week_start", "transcripts_dir", "prices")
+_RATES = ("input", "output", "cache_read", "cache_write")
+_MODEL_KEY = re.compile(r"[a-z0-9][a-z0-9.\-]{0,127}")
+_PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9_.\-]{0,63}")
+MAX_RATE = 10000
+REFRESH = (60, 3600)
+WeekStart = Literal["monday", "sunday"]
 _DEVICE = ("id", "serial", "location")
 _OTHERS_WRITE = stat.S_IWGRP | stat.S_IWOTH
 
@@ -81,6 +91,18 @@ def _rebuild(code: str, key: str | None, line: int | None, params: dict[str, str
 
 
 @dataclass(frozen=True, slots=True)
+class UsageConfig:
+    """`[usage]`: where the usage view's numbers come from. Prices are the user's own, in US
+    dollars per million tokens; without them no cost is shown (no guessed prices)."""
+
+    provider: str = "transcripts"
+    refresh_seconds: int = 60
+    week_start: WeekStart = "monday"
+    transcripts_dir: str | None = None
+    prices: Mapping[str, Rates] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     locale: str | None = None
     devices: Mapping[Role, Identity] = field(default_factory=dict)
@@ -88,6 +110,7 @@ class Config:
     bindings: Mapping[GenericInput, GenericInput] = field(default_factory=dict)
     views_enabled: tuple[str, ...] | None = None
     plugins: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    usage: UsageConfig = field(default_factory=UsageConfig)
 
     def binding_map(self) -> dict[GenericInput, GenericInput]:
         """What each physical input acts as. Every input is present; validation made it a
@@ -183,6 +206,52 @@ def _plugins(raw: object) -> dict[str, dict[str, Any]]:
     return plugins
 
 
+def _rate(value: object, key: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ConfigError("rate", key=key)
+    if not math.isfinite(value) or not 0 <= value <= MAX_RATE:
+        raise ConfigError("rate", key=key)
+    return float(value)
+
+
+def _prices(raw: object) -> dict[str, Rates]:
+    table = _table(raw, "usage.prices")
+    prices: dict[str, Rates] = {}
+    for model, row in table.items():
+        key = f"usage.prices.{model}"
+        if not _MODEL_KEY.fullmatch(model):
+            raise ConfigError("model_key", key=key)
+        rates = _table(row, key)
+        _only(rates, _RATES, f"{key}.")
+        for name in _RATES:
+            if name not in rates:
+                raise ConfigError("missing_key", key=f"{key}.{name}")
+        prices[model] = Rates(*(_rate(rates[n], f"{key}.{n}") for n in _RATES))
+    return prices
+
+
+def _usage(raw: object) -> UsageConfig:
+    table = _table(raw, "usage")
+    _only(table, _USAGE, "usage.")
+    usage = UsageConfig()
+    provider = table.get("provider", usage.provider)
+    if not isinstance(provider, str) or not _PROVIDER_NAME.fullmatch(provider):
+        raise ConfigError("provider", key="usage.provider")
+    refresh = table.get("refresh_seconds", usage.refresh_seconds)
+    if not _is_int(refresh) or not REFRESH[0] <= refresh <= REFRESH[1]:
+        raise ConfigError("refresh", key="usage.refresh_seconds")
+    week_start = table.get("week_start", usage.week_start)
+    if week_start not in ("monday", "sunday"):
+        raise ConfigError("week_start", key="usage.week_start")
+    folder = table.get("transcripts_dir")
+    if folder is not None and not (
+        isinstance(folder, str) and 0 < len(folder) <= 4096 and os.path.isabs(folder)
+    ):
+        raise ConfigError("transcripts_dir", key="usage.transcripts_dir")
+    prices = _prices(table["prices"]) if "prices" in table else {}
+    return UsageConfig(provider, refresh, week_start, folder, prices)
+
+
 def parse(text: str) -> Config:
     """A config from the text of the file. Raises `ConfigError` naming the key at fault."""
     try:
@@ -218,7 +287,8 @@ def parse(text: str) -> Config:
                 raise ConfigError("type", key="views.enabled", expected="names")
             views = tuple(enabled)
     plugins = _plugins(data["plugins"]) if "plugins" in data else {}
-    return Config(locale, devices, rotation, bindings, views, plugins)
+    usage = _usage(data["usage"]) if "usage" in data else UsageConfig()
+    return Config(locale, devices, rotation, bindings, views, plugins, usage)
 
 
 def unknown_views(config: Config, known: frozenset[str]) -> list[str]:
@@ -252,9 +322,27 @@ def dump(config: Config) -> bytes:
         data["bindings"] = dict(config.bindings)
     if config.views_enabled is not None:
         data["views"] = {"enabled": list(config.views_enabled)}
+    usage = _usage_table(config.usage)
+    if usage:
+        data["usage"] = usage
     if config.plugins:
         data["plugins"] = {name: dict(s) for name, s in config.plugins.items()}
     return tomli_w.dumps(data).encode("utf-8")
+
+
+def _usage_table(usage: UsageConfig) -> dict[str, Any]:
+    """Only what differs from the defaults."""
+    default = UsageConfig()
+    table: dict[str, Any] = {}
+    for name in ("provider", "refresh_seconds", "week_start", "transcripts_dir"):
+        value = getattr(usage, name)
+        if value != getattr(default, name):
+            table[name] = value
+    if usage.prices:
+        table["prices"] = {
+            model: {n: getattr(row, n) for n in _RATES} for model, row in usage.prices.items()
+        }
+    return table
 
 
 def write(path: Path, config: Config) -> None:

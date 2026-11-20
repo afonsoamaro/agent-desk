@@ -1,0 +1,35 @@
+{
+  "issue": "FN-13",
+  "verdict": "approved",
+  "score": 94,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 25,
+    "tests": 20,
+    "security": 15,
+    "reuse": 12,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 3
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 66.42,
+    "verification_usd": 1.5,
+    "total_usd": 67.91
+  },
+  "time": {
+    "wall_clock_min": 1408,
+    "active_min": 119
+  },
+  "interactions": {
+    "user_messages": 9
+  },
+  "notes": "Spike first (fields unchanged, cold first read 46 s, p99 loop lag 133 ms down to 66 ms with periodic yields); owner gate on the per-project measure (input plus cache writes plus output) and a Monday week start. Mutation pass 19/19. Manual check with the owner passed in four parts (live numbers, a new session within a minute, approval preempting usage, missing directory notice). Checks run with LANG=en_US.UTF-8 (FN-19)."
+}

@@ -39,7 +39,7 @@ To add a string, add the key to all three files (a test fails if the key sets or
 
 ## Plugins
 
-Agent adapters, input drivers, displays, views and decision sources are Python entry points in the groups `agent_desk.agents`, `agent_desk.inputs`, `agent_desk.displays`, `agent_desk.views` and `agent_desk.sources`. A plugin that fails to import is logged and skipped; it never stops the process.
+Agent adapters, input drivers, displays, views, decision sources and data providers are Python entry points in the groups `agent_desk.agents`, `agent_desk.inputs`, `agent_desk.displays`, `agent_desk.views`, `agent_desk.sources` and `agent_desk.providers` (the provider contract is in `docs/providers.md`). A plugin that fails to import is logged and skipped; it never stops the process.
 
 ## Telemetry
 
@@ -205,6 +205,29 @@ option = "value"
 - **Trusted file.** The config decides which device is read and what each control means, so it must be a regular file (not a symbolic link), owned by you and not writable by group or others. Anything else is refused with a message. When the tool writes it, it writes atomically with mode `0600`.
 - **Reload.** `agent-desk run` checks the file once a second. A valid edit applies at once; an invalid one is reported on stderr and the running settings stay as they were. If the file is invalid when the daemon starts, it runs with the defaults until the file is fixed.
 - **What a reload applies today.** The selected pad and `[bindings]`. `locale`, `display.rotation`, `views.enabled` and `[plugins]` are read and checked but not used yet: the parts that use them come later, so changing `rotation` does not turn a screen yet. `AGENT_DESK_LOCALE` and `AGENT_DESK_WEB_PORT` stay environment-only for now.
+
+## Usage view
+
+With nothing pending, turn the knob (or press the right arrow on the virtual display) to reach the usage view: what your Claude Code sessions consumed today and this week, per project. Key 1 shows today, key 2 the week.
+
+- **What it reads.** Claude Code's local session transcripts (`~/.claude/projects`, or `$CLAUDE_CONFIG_DIR/projects`), read only: nothing is written there and nothing is cached on disk. Only the usage counts, the model, the session id and the working directory of each response are kept; message content is never read into memory. A file or a link planted in that folder cannot make agent-desk read another file: links are never followed.
+- **Incremental.** After the first read (the week's files, which can take a while on a large folder), each refresh reads only what was appended. It refreshes once a minute (`usage.refresh_seconds`, 60 to 3600). A restart reads the week again.
+- **The measure.** A project's tokens are input plus output, where input counts cache writes (uncached input alone is almost nil). Cache reads are shown apart, in their own cell: they are hundreds of times the rest and would flatten every bar. Streamed lines of one response and the lines a resumed session copies are counted once. Subagents count toward their session.
+- **Today and this week** follow your local calendar, daylight saving changes included. The week starts on Monday (`usage.week_start = "sunday"` to change it).
+- **Projects** are named after the working directory; a Claude Code worktree (`<repo>/.claude/worktrees/<name>`) counts as its repository, your home folder shows as `~`, and two folders with the same name show as `parent/name`.
+- **Cost** is shown only when you give agent-desk your own price table, in US dollars per million tokens, with the same four rates Claude Code's own price override uses. It is an estimate from your rates, not a bill. A model with no row hides the cost of that period instead of showing a partial sum. Prices apply at the next read without a restart:
+
+```toml
+[usage.prices."claude-example-1"]   # matches this model id, or a dated id that starts with it and a dash
+input = 3.0
+output = 15.0
+cache_read = 0.3
+cache_write = 3.75
+```
+
+- **Another source.** `usage.provider` names where the numbers come from: `transcripts` (the default), `none`, or a plugin (`docs/providers.md`). `usage.transcripts_dir` points at another folder, for instance when agent-desk runs as a service that does not inherit `CLAUDE_CONFIG_DIR`.
+- **Which views.** `views.enabled` lists the views the knob reaches, in the `[views]` table; `approval` is always kept. It applies when `agent-desk run` starts.
+- **Check it.** `python -m agent_desk.providers.transcripts` reads your folder twice and prints counts and timings only (files, bytes, sessions, projects), never a name or a path.
 
 ## Views, displays and inputs
 

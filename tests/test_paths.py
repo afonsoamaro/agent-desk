@@ -28,3 +28,9 @@ def test_xdg_dirs_win_over_home() -> None:
     env = {"HOME": "/h", "XDG_CONFIG_HOME": "/c", "XDG_DATA_HOME": "/d"}
     assert paths.config_file(env) == Path("/c/agent-desk/config.toml")
     assert paths.data_dir(env) == Path("/d/agent-desk")
+
+
+def test_claude_projects_dir_follows_claude_config_dir_then_home() -> None:
+    assert paths.claude_projects_dir({"HOME": "/home/dev"}) == Path("/home/dev/.claude/projects")
+    custom = {"HOME": "/home/dev", "CLAUDE_CONFIG_DIR": "/opt/claude"}
+    assert paths.claude_projects_dir(custom) == Path("/opt/claude/projects")

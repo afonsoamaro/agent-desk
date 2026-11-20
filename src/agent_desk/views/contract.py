@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 
 from agent_desk.core.inputs import GenericInput
+from agent_desk.core.usage import UsageData
 from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.strip import Binding
@@ -68,6 +69,7 @@ class ViewState:
     theme: Theme
     loc: str | None = None
     monotonic: float = 0.0
+    usage: UsageData | None = None  # the last usage read the daemon accepted; None: not yet
 
 
 @dataclass(frozen=True, slots=True)

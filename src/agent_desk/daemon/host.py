@@ -36,6 +36,7 @@ from PIL import Image, ImageChops
 from agent_desk.core.displays import Box, Display
 from agent_desk.core.events import Decision, input_digest, offerable
 from agent_desk.core.inputs import GenericInput, InputEvent
+from agent_desk.core.usage import UsageData
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.theme import Mode, get_theme
 from agent_desk.views.contract import (
@@ -74,8 +75,10 @@ class ViewHost:
         loc: str | None = None,
         now_ns: Callable[[], int] = time.time_ns,
         mono: Callable[[], float] = time.monotonic,
+        usage: Callable[[], UsageData | None] | None = None,
     ) -> None:
         self._queue = queue
+        self._usage = usage
         self._views = dict(views)
         self._order = list(views)  # the enabled views, in order
         self._disabled: dict[str, str] = {}  # name -> error id
@@ -297,7 +300,8 @@ class ViewHost:
             for p in self._queue.broker.pending()
         )
         snapshot = QueueSnapshot(requests, self._queue.index())
-        return ViewState(snapshot, self._theme, self._loc, monotonic=self._mono())
+        usage = self._usage() if self._usage is not None else None
+        return ViewState(snapshot, self._theme, self._loc, monotonic=self._mono(), usage=usage)
 
     def _apply_focus(self, state: ViewState) -> None:
         focus = None

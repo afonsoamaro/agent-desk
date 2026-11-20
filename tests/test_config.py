@@ -9,6 +9,7 @@ from agent_desk.config import (
     MAX_FILE,
     Config,
     ConfigError,
+    UsageConfig,
     dump,
     parse,
     read,
@@ -16,6 +17,7 @@ from agent_desk.config import (
     write,
 )
 from agent_desk.core.devices import Identity
+from agent_desk.core.usage import Rates
 
 UID = os.getuid()
 
@@ -377,3 +379,105 @@ def test_agent_desk_config_selects_the_file(tmp_path: Path) -> None:
     assert chosen == path and read(chosen, UID).locale == "es"
     default = paths.config_file({"HOME": "/home/me"})
     assert default == Path("/home/me/.config/agent-desk/config.toml")
+
+
+# --- [usage] (FN-13) ----------------------------------------------------------------------
+
+USAGE = """
+[usage]
+provider = "transcripts"
+refresh_seconds = 120
+week_start = "sunday"
+transcripts_dir = "/srv/claude/projects"
+
+[usage.prices."claude-example-1"]
+input = 3.0
+output = 15
+cache_read = 0.3
+cache_write = 3.75
+"""
+
+
+def test_the_usage_section_is_read_and_written_back() -> None:
+    config = parse(USAGE)
+    usage = config.usage
+    assert (usage.provider, usage.refresh_seconds, usage.week_start) == (
+        "transcripts",
+        120,
+        "sunday",
+    )
+    assert usage.transcripts_dir == "/srv/claude/projects"
+    assert usage.prices == {"claude-example-1": Rates(3.0, 15.0, 0.3, 3.75)}
+    assert parse(dump(config).decode()) == config
+
+
+def test_without_a_usage_section_the_defaults_apply_and_nothing_is_written() -> None:
+    usage = parse("").usage
+    assert usage == UsageConfig()
+    assert (usage.provider, usage.refresh_seconds, usage.week_start, usage.prices) == (
+        "transcripts",
+        60,
+        "monday",
+        {},
+    )
+    assert b"usage" not in dump(parse(""))
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "key"),
+    [
+        ('[usage]\nprovider = "Bad Name"', "provider", "usage.provider"),
+        ("[usage]\nprovider = 3", "provider", "usage.provider"),
+        ("[usage]\nrefresh_seconds = 59", "refresh", "usage.refresh_seconds"),
+        ("[usage]\nrefresh_seconds = 3601", "refresh", "usage.refresh_seconds"),
+        ("[usage]\nrefresh_seconds = 60.5", "refresh", "usage.refresh_seconds"),
+        ("[usage]\nrefresh_seconds = true", "refresh", "usage.refresh_seconds"),
+        ('[usage]\nweek_start = "friday"', "week_start", "usage.week_start"),
+        ('[usage]\ntranscripts_dir = "relative/dir"', "transcripts_dir", "usage.transcripts_dir"),
+        ('[usage]\ntranscripts_dir = ""', "transcripts_dir", "usage.transcripts_dir"),
+        ("[usage]\nfrequency = 1", "unknown_key", "usage.frequency"),
+        ('[usage.prices."Claude-X"]\ninput = 1', "model_key", "usage.prices.Claude-X"),
+        (
+            '[usage.prices."m-1"]\ninput = 1\noutput = 1\ncache_read = 1',
+            "missing_key",
+            "usage.prices.m-1.cache_write",
+        ),
+        (
+            '[usage.prices."m-1"]\ninput = -1\noutput = 1\ncache_read = 1\ncache_write = 1',
+            "rate",
+            "usage.prices.m-1.input",
+        ),
+        (
+            '[usage.prices."m-1"]\ninput = 1\noutput = 10001\ncache_read = 1\ncache_write = 1',
+            "rate",
+            "usage.prices.m-1.output",
+        ),
+        (
+            '[usage.prices."m-1"]\ninput = 1\noutput = 1\ncache_read = true\ncache_write = 1',
+            "rate",
+            "usage.prices.m-1.cache_read",
+        ),
+        (
+            '[usage.prices."m-1"]\ninput = 1\noutput = 1\ncache_read = 1\ncache_write = nan',
+            "rate",
+            "usage.prices.m-1.cache_write",
+        ),
+        (
+            '[usage.prices."m-1"]\ninput = 1\noutput = 1\ncache_read = 1\ncache_write = 1\nx = 1',
+            "unknown_key",
+            "usage.prices.m-1.x",
+        ),
+    ],
+)
+def test_a_bad_usage_value_names_its_key(text: str, code: str, key: str) -> None:
+    error = _error(text)
+    assert (error.code, error.key) == (code, key)
+
+
+@pytest.mark.parametrize("loc", ["en", "pt-BR", "es"])
+@pytest.mark.parametrize(
+    "code", ["provider", "refresh", "week_start", "transcripts_dir", "model_key", "rate"]
+)
+def test_every_new_error_has_a_message(code: str, loc: str) -> None:
+    text = ConfigError(code, key="usage.x").message(Path("/c.toml"), loc)
+    assert "usage.x" in text and "config.error" not in text
