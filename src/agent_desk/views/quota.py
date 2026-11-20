@@ -11,11 +11,11 @@ Every view draws them through this module, in two forms:
 
 A value outside 0..100, or anything that is not an integer, is "no data" and draws `-` muted:
 a broken source never prints a number it did not mean. The state color always comes with the
-number, never alone. Where the numbers come from is FN-18's job; frames take them as an argument.
+number, never alone. The values and their texts live in `quota_text.py` (no Pillow); this module
+draws them. Frames take the numbers as an argument; the host passes them (FN-18).
 """
 
 import math
-from dataclasses import dataclass
 from typing import Literal
 
 from PIL import ImageDraw
@@ -24,41 +24,39 @@ from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.fonts import font
 from agent_desk.views.numbers import format_percent
+from agent_desk.views.quota_text import (
+    CRITICAL_AT,
+    WARN_AT,
+    Quota,
+    Segment,
+    State,
+    compact_text,
+    quota_sentence,
+    segments,
+    state,
+)
+from agent_desk.views.quota_text import value as _value
 
-WARN_AT = 60  # used from here on is a warning (owner's value at the PP-05 gate)
-CRITICAL_AT = 75  # used from here on is critical
-
-State = Literal["normal", "warning", "critical", "none"]
-Segment = tuple[str, State | Literal["label"]]
-
-
-@dataclass(frozen=True, slots=True)
-class Quota:
-    """Percent of the allowance used: the session window and the week. None is no data."""
-
-    session: int | None = None
-    week: int | None = None
-
-    @classmethod
-    def of(cls, session: object, week: object) -> Quota:
-        """A quota from untrusted values: anything but an integer in 0..100 becomes None."""
-        return cls(_percent(session), _percent(week))
-
-
-def _percent(value: object) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
-        return None
-    return value
-
-
-def state(percent: int | None) -> State:
-    if percent is None:
-        return "none"
-    if percent >= CRITICAL_AT:
-        return "critical"
-    if percent >= WARN_AT:
-        return "warning"
-    return "normal"
+__all__ = [
+    "CRITICAL_AT",
+    "MOCK",
+    "MOCK_STATES",
+    "WARN_AT",
+    "Quota",
+    "Segment",
+    "State",
+    "block_height",
+    "color",
+    "compact_text",
+    "compact_width",
+    "draw_block",
+    "draw_compact",
+    "quota_sentence",
+    "row_height",
+    "segments",
+    "slot",
+    "state",
+]
 
 
 def color(theme: Theme, of: State | Literal["label"]) -> str:
@@ -70,25 +68,6 @@ def color(theme: Theme, of: State | Literal["label"]) -> str:
         "none": palette.muted_foreground,
         "label": palette.muted_foreground,
     }[of]
-
-
-def _value(percent: int | None, loc: str | None) -> Segment:
-    text = t("quota.none", loc) if percent is None else format_percent(percent, loc)
-    return text, state(percent)
-
-
-def segments(quota: Quota, loc: str | None, *, labeled: bool) -> list[Segment]:
-    """The compact text as colored pieces: labels and separators muted, each value by state."""
-    session, week = _value(quota.session, loc), _value(quota.week, loc)
-    if not labeled:
-        return [session, (" / ", "label"), week]
-    return [
-        (f"{t('quota.session', loc)} ", "label"),
-        session,
-        (" · ", "label"),
-        (f"{t('quota.week', loc)} ", "label"),
-        week,
-    ]
 
 
 def row_height(theme: Theme) -> int:

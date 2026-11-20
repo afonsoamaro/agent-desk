@@ -7,7 +7,7 @@ nobody else, at most 1 MiB. Written atomically with mode 0600.
 
 The schema is small and hand-checked. An unknown key anywhere is an error naming the key: a typo
 in a file that controls inputs must not pass silently. Later issues add their own tables
-(`[sources]`, `[usage]`) here, with their own checks.
+(`[sources]`, `[usage]`, `[quota]`) here, with their own checks.
 
 `ConfigStore` keeps the last valid config. The daemon polls it once a second; an edit that does
 not validate leaves the running config as it was and says why once.
@@ -40,13 +40,15 @@ MAX_LOCATION = 0xFFFFFFFF
 ROTATIONS = (0, 90, 180, 270)
 INPUTS: tuple[GenericInput, ...] = get_args(GenericInput)
 ROLES: tuple[Role, ...] = get_args(Role)
-_TOP = ("locale", "devices", "display", "bindings", "views", "usage", "plugins")
+_TOP = ("locale", "devices", "display", "bindings", "views", "usage", "quota", "plugins")
 _USAGE = ("provider", "refresh_seconds", "week_start", "transcripts_dir", "prices")
 _RATES = ("input", "output", "cache_read", "cache_write")
 _MODEL_KEY = re.compile(r"[a-z0-9][a-z0-9.\-]{0,127}")
 _PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9_.\-]{0,63}")
 MAX_RATE = 10000
 REFRESH = (60, 3600)
+_QUOTA = ("provider", "stale_seconds")
+STALE = (60, 86400)
 WeekStart = Literal["monday", "sunday"]
 _DEVICE = ("id", "serial", "location")
 _OTHERS_WRITE = stat.S_IWGRP | stat.S_IWOTH
@@ -103,6 +105,16 @@ class UsageConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class QuotaConfig:
+    """`[quota]`: where the quota indicator's numbers come from, and how long one stays current.
+    `statusline` is the built-in source (Claude Code's status line input), `none` turns it off,
+    any other name is an installed provider."""
+
+    provider: str = "statusline"
+    stale_seconds: int = 900
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     locale: str | None = None
     devices: Mapping[Role, Identity] = field(default_factory=dict)
@@ -111,6 +123,7 @@ class Config:
     views_enabled: tuple[str, ...] | None = None
     plugins: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     usage: UsageConfig = field(default_factory=UsageConfig)
+    quota: QuotaConfig = field(default_factory=QuotaConfig)
 
     def binding_map(self) -> dict[GenericInput, GenericInput]:
         """What each physical input acts as. Every input is present; validation made it a
@@ -252,6 +265,19 @@ def _usage(raw: object) -> UsageConfig:
     return UsageConfig(provider, refresh, week_start, folder, prices)
 
 
+def _quota(raw: object) -> QuotaConfig:
+    table = _table(raw, "quota")
+    _only(table, _QUOTA, "quota.")
+    quota = QuotaConfig()
+    provider = table.get("provider", quota.provider)
+    if not isinstance(provider, str) or not _PROVIDER_NAME.fullmatch(provider):
+        raise ConfigError("quota_provider", key="quota.provider")
+    stale = table.get("stale_seconds", quota.stale_seconds)
+    if not _is_int(stale) or not STALE[0] <= stale <= STALE[1]:
+        raise ConfigError("stale", key="quota.stale_seconds")
+    return QuotaConfig(provider, stale)
+
+
 def parse(text: str) -> Config:
     """A config from the text of the file. Raises `ConfigError` naming the key at fault."""
     try:
@@ -288,7 +314,8 @@ def parse(text: str) -> Config:
             views = tuple(enabled)
     plugins = _plugins(data["plugins"]) if "plugins" in data else {}
     usage = _usage(data["usage"]) if "usage" in data else UsageConfig()
-    return Config(locale, devices, rotation, bindings, views, plugins, usage)
+    quota = _quota(data["quota"]) if "quota" in data else QuotaConfig()
+    return Config(locale, devices, rotation, bindings, views, plugins, usage, quota)
 
 
 def unknown_views(config: Config, known: frozenset[str]) -> list[str]:
@@ -325,6 +352,14 @@ def dump(config: Config) -> bytes:
     usage = _usage_table(config.usage)
     if usage:
         data["usage"] = usage
+    default_quota = QuotaConfig()
+    quota = {
+        name: getattr(config.quota, name)
+        for name in _QUOTA
+        if getattr(config.quota, name) != getattr(default_quota, name)
+    }
+    if quota:
+        data["quota"] = quota
     if config.plugins:
         data["plugins"] = {name: dict(s) for name, s in config.plugins.items()}
     return tomli_w.dumps(data).encode("utf-8")

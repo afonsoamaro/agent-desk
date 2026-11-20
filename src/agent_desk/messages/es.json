@@ -301,5 +301,13 @@
   "config.error.rate": "{path}: '{name}' debe ser un valor en dólares por millón de tokens, de 0 a 10000.",
   "usage.loading": "Leyendo sesiones…",
   "usage.unavailable": "No se encontraron transcripciones de sesiones",
-  "usage.empty.week": "No hay sesiones esta semana"
+  "usage.empty.week": "No hay sesiones esta semana",
+  "cli.cmd.statusline.help": "línea de estado de Claude Code: informa los límites de uso al daemon",
+  "cli.arg.pass": "copia la entrada a la salida, para otro comando de línea de estado",
+  "quota.sr.session": "Ventana de la sesión: {percent} usada.",
+  "quota.sr.session.none": "Ventana de la sesión: sin datos.",
+  "quota.sr.week": "Cuota semanal: {percent} usada.",
+  "quota.sr.week.none": "Cuota semanal: sin datos.",
+  "config.error.quota_provider": "{path}: '{name}' debe ser statusline, none o el nombre de un provider instalado.",
+  "config.error.stale": "{path}: '{name}' debe ser un número entero de segundos, de 60 a 86400."
 }
