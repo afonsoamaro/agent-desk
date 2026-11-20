@@ -36,7 +36,9 @@ class UsageLiveView(BaseLiveView):
 
     def render(self, size: tuple[int, int], state: ViewState) -> Image:
         model, notice = self._model(state)
-        return render_usage(model, size, state.theme, state.loc, notice=notice, period=self._period)
+        return render_usage(
+            model, size, state.theme, state.loc, state.quota, notice=notice, period=self._period
+        )
 
     def state_key(self, state: ViewState) -> Hashable:
         model, notice = self._model(state)

@@ -87,9 +87,7 @@ def run_statusline(
     if isinstance(report, Ignored):
         return 0
     try:
-        link = transport or UnixTransport(
-            paths.socket_path(env), connect_timeout=CONNECT_TIMEOUT
-        )
+        link = transport or UnixTransport(paths.socket_path(env), connect_timeout=CONNECT_TIMEOUT)
         link.send(report_message(report))
     except Exception:
         pass

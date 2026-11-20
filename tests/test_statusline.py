@@ -1,6 +1,7 @@
 """`agent-desk statusline`: the payload parser, the client in both forms, the marker, the wire
 schema and the startup budget."""
 
+import contextlib
 import io
 import json
 import os
@@ -329,9 +330,7 @@ def test_the_client_imports_nothing_heavy() -> None:
         "import agent_desk.statusline, agent_desk.cli, sys; "
         "print(sorted(m for m in ('PIL', 'asyncio', 'opentelemetry') if m in sys.modules))"
     )
-    proc = subprocess.run(
-        [sys.executable, "-c", code], capture_output=True, text=True, check=True
-    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert proc.stdout.strip() == "[]"
 
 
@@ -349,10 +348,8 @@ def test_the_connect_gives_up_quickly() -> None:
             for _ in range(8):
                 filler = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 filler.setblocking(False)
-                try:
+                with contextlib.suppress(OSError):  # BlockingIOError: the backlog is full
                     filler.connect(str(path))
-                except BlockingIOError, OSError:
-                    pass
                 fillers.append(filler)
             link = UnixTransport(path, connect_timeout=CONNECT_TIMEOUT)
             started = time.monotonic()

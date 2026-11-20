@@ -27,7 +27,7 @@ from agent_desk.core.usage import (
 )
 from agent_desk.daemon.broker import Broker
 from agent_desk.daemon.decision_log import DecisionLog
-from agent_desk.daemon.host import ViewHost
+from agent_desk.daemon.host import NO_QUOTA, ViewHost
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.daemon.server import Daemon, UsageSettings
 from agent_desk.providers.transcripts import TranscriptProvider
@@ -108,7 +108,7 @@ def test_frames_from_the_fixtures_match_frames_from_the_golden_model(
     period: Period = "today" if key == "key1" else "week"
     updated = NOW.astimezone().time().replace(second=0, microsecond=0)
     expected = render_usage(
-        UsageModel(period, golden.projects, golden.totals, updated), size, THEME, "en"
+        UsageModel(period, golden.projects, golden.totals, updated), size, THEME, "en", NO_QUOTA
     )
     assert np.array_equal(pixels(view.render(size, current)), pixels(expected))
 
@@ -152,7 +152,15 @@ def test_the_state_key_changes_with_the_period_and_the_data_only() -> None:
 
 def _notice_frame(usage: UsageData | None, notice: str, period: str = "today") -> np.ndarray:
     return pixels(
-        render_usage(None, SIZES["landscape"], THEME, "en", notice=notice, period=period)  # type: ignore[arg-type]
+        render_usage(
+            None,
+            SIZES["landscape"],
+            THEME,
+            "en",
+            NO_QUOTA,
+            notice=notice,  # type: ignore[arg-type]
+            period=period,  # type: ignore[arg-type]
+        )
     )
 
 

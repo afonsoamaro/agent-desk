@@ -474,9 +474,49 @@ def test_a_bad_usage_value_names_its_key(text: str, code: str, key: str) -> None
     assert (error.code, error.key) == (code, key)
 
 
+def test_the_quota_section_is_read_and_written_back() -> None:
+    config = parse('[quota]\nprovider = "my-quota"\nstale_seconds = 600\n')
+    assert (config.quota.provider, config.quota.stale_seconds) == ("my-quota", 600)
+    assert parse(dump(config).decode()) == config
+
+
+def test_without_a_quota_section_the_defaults_apply_and_nothing_is_written() -> None:
+    config = parse("")
+    assert (config.quota.provider, config.quota.stale_seconds) == ("statusline", 900)
+    assert b"quota" not in dump(config)
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "key"),
+    [
+        ('[quota]\nprovider = "Bad Name"', "quota_provider", "quota.provider"),
+        ("[quota]\nprovider = 3", "quota_provider", "quota.provider"),
+        ("[quota]\nstale_seconds = 59", "stale", "quota.stale_seconds"),
+        ("[quota]\nstale_seconds = 86401", "stale", "quota.stale_seconds"),
+        ("[quota]\nstale_seconds = 90.5", "stale", "quota.stale_seconds"),
+        ("[quota]\nstale_seconds = true", "stale", "quota.stale_seconds"),
+        ("[quota]\nrefresh = 1", "unknown_key", "quota.refresh"),
+        ("quota = 1", "type", "quota"),
+    ],
+)
+def test_a_bad_quota_value_names_its_key(text: str, code: str, key: str) -> None:
+    error = _error(text)
+    assert (error.code, error.key) == (code, key)
+
+
 @pytest.mark.parametrize("loc", ["en", "pt-BR", "es"])
 @pytest.mark.parametrize(
-    "code", ["provider", "refresh", "week_start", "transcripts_dir", "model_key", "rate"]
+    "code",
+    [
+        "provider",
+        "refresh",
+        "week_start",
+        "transcripts_dir",
+        "model_key",
+        "rate",
+        "quota_provider",
+        "stale",
+    ],
 )
 def test_every_new_error_has_a_message(code: str, loc: str) -> None:
     text = ConfigError(code, key="usage.x").message(Path("/c.toml"), loc)

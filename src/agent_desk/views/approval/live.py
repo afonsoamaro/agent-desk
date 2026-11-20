@@ -152,7 +152,7 @@ class ApprovalLiveView(BaseLiveView):
                 )
             elif _offer(request) is not None:
                 model = replace(model, offer=True)
-        frame = render_frame(model, size, state.theme, state.loc)
+        frame = render_frame(model, size, state.theme, state.loc, state.quota)
         if live is not None and frame.hidden_below > 0:
             self._confirm = replace(live, clipped=True)  # this screen could not show all of it
         # Only after the frame exists: `_shown` is what the user can now see.

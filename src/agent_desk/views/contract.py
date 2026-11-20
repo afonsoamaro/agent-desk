@@ -20,6 +20,7 @@ from agent_desk.core.inputs import GenericInput
 from agent_desk.core.usage import UsageData
 from agent_desk.i18n import t
 from agent_desk.theme import Theme
+from agent_desk.views.quota_text import Quota
 from agent_desk.views.strip import Binding
 
 if TYPE_CHECKING:
@@ -70,6 +71,9 @@ class ViewState:
     loc: str | None = None
     monotonic: float = 0.0
     usage: UsageData | None = None  # the last usage read the daemon accepted; None: not yet
+    # Percent used of the session window and the week, as every frame shows them. The host sets
+    # it on every refresh and adds it to the frame key, so a view never has to remember it.
+    quota: Quota = Quota(None, None)
 
 
 @dataclass(frozen=True, slots=True)

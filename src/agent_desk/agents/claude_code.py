@@ -14,6 +14,7 @@ the request on `Stop` instead.
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -210,7 +211,7 @@ def _window(limits: dict[str, object], name: str) -> Window | None:
     return Window(used, float(resets))
 
 
-def statusline_marker(data: dict[str, object]) -> str | None:
+def statusline_marker(data: Mapping[str, object]) -> str | None:
     session = data.get("session_id")
     cost = data.get("cost")
     duration = cost.get("total_api_duration_ms") if isinstance(cost, dict) else None

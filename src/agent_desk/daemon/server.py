@@ -12,9 +12,10 @@ import logging
 import os
 import socket
 import sys
-from collections.abc import Callable, Mapping, Sequence
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from importlib.metadata import entry_points
+from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import cast, get_args
 
@@ -27,12 +28,14 @@ from agent_desk.core.devices import DeviceSelector
 from agent_desk.core.events import Decision, Event, EventKind
 from agent_desk.core.inputs import GenericInput, InputDriver, InputEvent, InputSink
 from agent_desk.core.providers import DataProvider
+from agent_desk.core.quota import QuotaReading, check_quota, percents
 from agent_desk.core.usage import Rates, UsageData, check_usage
 from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog
 from agent_desk.daemon.host import ViewHost
-from agent_desk.daemon.providers import ProviderPoller
+from agent_desk.daemon.providers import NONE, ProviderPoller, resolve_provider
 from agent_desk.daemon.queue import ApprovalQueue
+from agent_desk.daemon.quota import QuotaInbox, quota_from_wire
 from agent_desk.daemon.transport import (
     WIRE_VERSION,
     bind_unix_socket,
@@ -50,6 +53,7 @@ from agent_desk.inputs.ch57x import InputPermissionError
 from agent_desk.telemetry import setup_telemetry
 from agent_desk.views.approval.live import ApprovalLiveView
 from agent_desk.views.contract import LiveView
+from agent_desk.views.quota_text import Quota
 from agent_desk.views.usage.live import UsageLiveView
 
 SOCKET_NAME = "d.sock"
@@ -86,14 +90,24 @@ def web_port_from(env: Mapping[str, str]) -> int:
     return DEFAULT_WEB_PORT
 
 
-def event_from_wire(line: bytes) -> Event | None:
-    """Rebuild an event from a request line, field by field. None for anything off-contract."""
+def message_from_line(line: bytes) -> dict[str, object] | None:
+    """The JSON object of one request line in this wire version, or None."""
     try:
         message = json.loads(line)
     except ValueError:
         return None
     if not isinstance(message, dict) or message.get("v") != WIRE_VERSION:
         return None
+    return message
+
+
+def event_from_wire(line: bytes) -> Event | None:
+    """Rebuild an event from a request line, field by field. None for anything off-contract."""
+    message = message_from_line(line)
+    return None if message is None else event_from_message(message)
+
+
+def event_from_message(message: Mapping[str, object]) -> Event | None:
     raw = message.get("event")
     if not isinstance(raw, dict):
         return None
@@ -165,6 +179,9 @@ class UsageSettings:
 type UsageFactory = Callable[[UsageSettings], DataProvider[object] | None]
 
 USAGE_TIMEOUT = 300.0  # seconds: a first read of a large week took 46 s in FN-13's spike
+STATUSLINE = "statusline"  # the built-in quota source: reports pushed by `agent-desk statusline`
+QUOTA_INTERVAL = 15.0  # seconds between reads of a quota provider plugin
+QUOTA_TIMEOUT = 10.0
 
 
 def _views(enabled: tuple[str, ...] | None) -> dict[str, LiveView]:
@@ -192,6 +209,9 @@ class Daemon:
         config_poll: float = CONFIG_POLL,
         usage: UsageFactory | None = None,
         usage_interval: float | None = None,
+        provider_eps: Iterable[EntryPoint] | None = None,
+        clock: Callable[[], float] = time.time,
+        quota_interval: float = QUOTA_INTERVAL,
     ) -> None:
         e = os.environ if env is None else env
         self._runtime_dir = runtime_dir
@@ -206,10 +226,20 @@ class Daemon:
         # themselves to the host as they come.
         locale = resolve_locale(e)
         enabled = self._initial_config(config_path).views_enabled  # applies at startup only
-        self.host = ViewHost(self.queue, _views(enabled), loc=locale, usage=self._usage_now)
+        self.host = ViewHost(
+            self.queue, _views(enabled), loc=locale, usage=self._usage_now, quota=self._quota_now
+        )
         self._usage_factory = usage
         self._usage_interval = usage_interval
         self._usage_poller: ProviderPoller[UsageData] | None = None
+        self._provider_eps = provider_eps
+        self._clock = clock
+        self._quota_interval = quota_interval
+        self._quota_source = STATUSLINE  # until the config is read at start
+        self._quota_inbox = QuotaInbox()
+        self._quota_poller: ProviderPoller[QuotaReading] | None = None
+        self._said_quota_malformed = False
+        self._said_quota_elsewhere = False
         self._host_task: asyncio.Task[None] | None = None
         self._locale = locale
         self._web_port = web_port_from(e) if web_port is None else web_port
@@ -259,6 +289,51 @@ class Daemon:
         )
         self._usage_poller.start()
 
+    def _quota_reading(self) -> QuotaReading | None:
+        if self._quota_source == STATUSLINE:
+            return self._quota_inbox.latest
+        poller = self._quota_poller
+        if poller is None or poller.latest is None:
+            return None
+        return poller.latest.value
+
+    def _quota_now(self) -> Quota:
+        stale = float(self.config.quota.stale_seconds)
+        return Quota.of(*percents(self._quota_reading(), self._clock(), stale))
+
+    def _start_quota(self) -> None:
+        """Pick the quota source from the config read at start. Never fatal: a plugin that is
+        missing or fails leaves the indicator at no data."""
+        name = self.config.quota.provider
+        self._quota_source = name
+        if name in (STATUSLINE, NONE):
+            return
+        provider = resolve_provider(name, "quota", self.config.plugins, {}, self._provider_eps)
+        if provider is None:
+            return
+        self._quota_poller = ProviderPoller(
+            "quota",
+            provider,
+            lambda value: check_quota(value, self._clock()),
+            interval=self._quota_interval,
+            timeout=QUOTA_TIMEOUT,
+        )
+        self._quota_poller.start()
+
+    def _quota_report(self, message: Mapping[str, object]) -> None:
+        report = quota_from_wire(message)
+        if report is None:
+            if not self._said_quota_malformed:
+                self._said_quota_malformed = True
+                _log.warning("quota report ignored: malformed")
+            return
+        if self._quota_source != STATUSLINE:
+            if not self._said_quota_elsewhere:
+                self._said_quota_elsewhere = True
+                _log.warning("quota report ignored: another provider is configured")
+            return
+        self._quota_inbox.offer(report, self._clock())
+
     @property
     def socket_path(self) -> Path:
         return self._runtime_dir / SOCKET_NAME
@@ -275,6 +350,7 @@ class Daemon:
         self._poll_config(first=True)  # before the drivers: the selection is known when they start
         self._start_inputs()
         self._start_usage()
+        self._start_quota()
         if self._config_store is not None:
             self._config_task = asyncio.create_task(self._watch_config())
 
@@ -363,6 +439,9 @@ class Daemon:
         if self._usage_poller is not None:
             await self._usage_poller.stop()
             self._usage_poller = None
+        if self._quota_poller is not None:
+            await self._quota_poller.stop()
+            self._quota_poller = None
         if self._web is not None:
             remove_session(self._runtime_dir)  # first: `agent-desk open` must not find a dead token
             await self._web.stop()
@@ -416,7 +495,11 @@ class Daemon:
             except TimeoutError, ValueError, ConnectionError:
                 _log.warning("request line missing, too long or interrupted")
                 return
-            event = event_from_wire(line)
+            message = message_from_line(line)
+            if message is not None and "quota" in message:
+                self._quota_report(message)  # no reply: the status line does not wait
+                return
+            event = None if message is None else event_from_message(message)
             if event is None:
                 _log.warning("request off-contract; dropped")
                 return

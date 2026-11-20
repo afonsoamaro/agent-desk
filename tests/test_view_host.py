@@ -6,6 +6,7 @@ import pytest
 from PIL import Image, ImageChops, ImageDraw
 
 from agent_desk.core.inputs import GenericInput
+from agent_desk.daemon.host import NO_QUOTA
 from agent_desk.theme import get_theme
 from agent_desk.views.approval.live import ApprovalLiveView
 from agent_desk.views.contract import (
@@ -44,7 +45,7 @@ def _error_frame(
     name: str, method: str, exc: str = "RuntimeError", size: tuple[int, int] = SIZE
 ) -> Image.Image:
     digest = hashlib.sha256(f"{name}:{method}:{exc}".encode()).hexdigest()
-    return render_error(size, THEME, "en", name, f"view:{name}#{digest[:4]}")
+    return render_error(size, THEME, "en", name, f"view:{name}#{digest[:4]}", NO_QUOTA)
 
 
 def _same(a: Image.Image, b: Image.Image) -> bool:
