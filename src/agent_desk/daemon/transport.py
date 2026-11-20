@@ -178,9 +178,12 @@ class Transport(Protocol):
 
 
 class UnixTransport:
-    def __init__(self, path: Path, uid: int | None = None) -> None:
+    def __init__(
+        self, path: Path, uid: int | None = None, *, connect_timeout: float = CONNECT_TIMEOUT
+    ) -> None:
         self._path = path
         self._uid = os.getuid() if uid is None else uid
+        self._connect_timeout = connect_timeout
 
     def _connect(self) -> socket.socket | None:
         if not check_runtime_dir(self._path.parent, self._uid):
@@ -189,7 +192,7 @@ class UnixTransport:
             return None
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            sock.settimeout(CONNECT_TIMEOUT)
+            sock.settimeout(self._connect_timeout)
             sock.connect(str(self._path))
             if peer_uid(sock) != self._uid:
                 sock.close()
