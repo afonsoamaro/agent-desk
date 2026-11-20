@@ -26,6 +26,7 @@ rotation is never dropped. See docs/decisions/0002-quiet-after-screen-change.md.
 
 import asyncio
 import copy
+import datetime
 import hashlib
 import logging
 import time
@@ -51,6 +52,7 @@ from agent_desk.views.contract import (
     Step,
     ViewState,
 )
+from agent_desk.views.quota import Resets
 from agent_desk.views.quota_text import Quota
 from agent_desk.views.strip import Binding
 from agent_desk.views.system.frames import render_error
@@ -65,6 +67,7 @@ QUIET_AFTER_CHANGE = 0.300
 _GUARDED: frozenset[GenericInput] = frozenset({"key1", "key2", "key3", "knob_press"})
 Shown = tuple[str, tuple[Binding, ...]]  # (request id on screen, keys on the strip)
 NO_QUOTA = Quota(None, None)
+NO_RESETS: Resets = (None, None)
 
 
 class ViewHost:
@@ -79,10 +82,12 @@ class ViewHost:
         mono: Callable[[], float] = time.monotonic,
         usage: Callable[[], UsageData | None] | None = None,
         quota: Callable[[], Quota] | None = None,
+        quota_resets: Callable[[], Resets] | None = None,
     ) -> None:
         self._queue = queue
         self._usage = usage
         self._quota = quota
+        self._quota_resets = quota_resets
         self._views = dict(views)
         self._order = list(views)  # the enabled views, in order
         self._disabled: dict[str, str] = {}  # name -> error id
@@ -312,7 +317,20 @@ class ViewHost:
             monotonic=self._mono(),
             usage=usage,
             quota=self.quota(),
+            quota_resets=self._resets(),
         )
+
+    def _resets(self) -> Resets:
+        if self._quota_resets is None:
+            return NO_RESETS
+        try:
+            value = self._quota_resets()
+        except Exception:
+            return NO_RESETS
+        ok = isinstance(value, tuple) and len(value) == 2
+        if not ok or not all(v is None or isinstance(v, datetime.datetime) for v in value):
+            return NO_RESETS
+        return value
 
     def quota(self) -> Quota:
         """The quota every frame shows now, the same for the screens and the page. A source

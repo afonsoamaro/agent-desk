@@ -27,7 +27,7 @@ from agent_desk.core.usage import (
 )
 from agent_desk.daemon.broker import Broker
 from agent_desk.daemon.decision_log import DecisionLog
-from agent_desk.daemon.host import NO_QUOTA, ViewHost
+from agent_desk.daemon.host import NO_QUOTA, NO_RESETS, ViewHost
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.daemon.server import Daemon, UsageSettings
 from agent_desk.providers.transcripts import TranscriptProvider
@@ -108,7 +108,12 @@ def test_frames_from_the_fixtures_match_frames_from_the_golden_model(
     period: Period = "today" if key == "key1" else "week"
     updated = NOW.astimezone().time().replace(second=0, microsecond=0)
     expected = render_usage(
-        UsageModel(period, golden.projects, golden.totals, updated), size, THEME, "en", NO_QUOTA
+        UsageModel(period, golden.projects, golden.totals, updated),
+        size,
+        THEME,
+        "en",
+        NO_QUOTA,
+        resets=NO_RESETS,
     )
     assert np.array_equal(pixels(view.render(size, current)), pixels(expected))
 

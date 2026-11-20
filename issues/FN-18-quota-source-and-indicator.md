@@ -212,3 +212,6 @@ Do not touch the approval queue, the decision log, the hook command, the theme, 
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 1 (the decision record): the source decides what crosses the socket, what the engine must never log, and the shape of the plugin route. Stop, run `check`, show the record to the owner and ask before building anything on it.
+
+## Block decision
+Gate held on 2026-11-20 with the usage `week-cost` frame in both orientations, pt-BR, `Quota(25, 87)`, mock data only. **The owner chose to show the reset line** (the recommended option): `resets 14:32` under the session bar and `resets Fri 09:00` under the week bar. In landscape the project list gives up one row for it; portrait loses nothing. The line's room is kept even when a reset time is unknown, so nothing moves when it appears.

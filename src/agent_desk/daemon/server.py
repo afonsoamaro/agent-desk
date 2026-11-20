@@ -7,6 +7,7 @@ line or a span attribute.
 import asyncio
 import contextlib
 import dataclasses
+import datetime
 import json
 import logging
 import os
@@ -53,6 +54,7 @@ from agent_desk.inputs.ch57x import InputPermissionError
 from agent_desk.telemetry import setup_telemetry
 from agent_desk.views.approval.live import ApprovalLiveView
 from agent_desk.views.contract import LiveView
+from agent_desk.views.quota import Resets
 from agent_desk.views.quota_text import Quota
 from agent_desk.views.usage.live import UsageLiveView
 
@@ -227,7 +229,12 @@ class Daemon:
         locale = resolve_locale(e)
         enabled = self._initial_config(config_path).views_enabled  # applies at startup only
         self.host = ViewHost(
-            self.queue, _views(enabled), loc=locale, usage=self._usage_now, quota=self._quota_now
+            self.queue,
+            _views(enabled),
+            loc=locale,
+            usage=self._usage_now,
+            quota=self._quota_now,
+            quota_resets=self._quota_resets,
         )
         self._usage_factory = usage
         self._usage_interval = usage_interval
@@ -300,6 +307,22 @@ class Daemon:
     def _quota_now(self) -> Quota:
         stale = float(self.config.quota.stale_seconds)
         return Quota.of(*percents(self._quota_reading(), self._clock(), stale))
+
+    def _quota_resets(self) -> Resets:
+        """When each window the screen shows resets, in local time; None for a hidden window."""
+        reading = self._quota_reading()
+        if reading is None:
+            return (None, None)
+        shown = percents(reading, self._clock(), float(self.config.quota.stale_seconds))
+        windows = (reading.session, reading.week)
+        resets: list[datetime.datetime | None] = []
+        for percent, window in zip(shown, windows, strict=True):
+            if percent is None or window is None or window.resets_at is None:
+                resets.append(None)
+            else:
+                moment = datetime.datetime.fromtimestamp(window.resets_at, datetime.UTC)
+                resets.append(moment.astimezone())
+        return resets[0], resets[1]
 
     def _start_quota(self) -> None:
         """Pick the quota source from the config read at start. Never fatal: a plugin that is

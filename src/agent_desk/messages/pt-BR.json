@@ -309,5 +309,13 @@
   "quota.sr.week": "Cota semanal: {percent} usada.",
   "quota.sr.week.none": "Cota semanal: sem dados.",
   "config.error.quota_provider": "{path}: '{name}' precisa ser statusline, none ou o nome de um provedor instalado.",
-  "config.error.stale": "{path}: '{name}' precisa ser um número inteiro de segundos, de 60 a 86400."
+  "config.error.stale": "{path}: '{name}' precisa ser um número inteiro de segundos, de 60 a 86400.",
+  "quota.resets": "renova {when}",
+  "quota.day.mon": "seg",
+  "quota.day.tue": "ter",
+  "quota.day.wed": "qua",
+  "quota.day.thu": "qui",
+  "quota.day.fri": "sex",
+  "quota.day.sat": "sáb",
+  "quota.day.sun": "dom"
 }

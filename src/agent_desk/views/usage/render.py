@@ -22,7 +22,7 @@ from agent_desk.views.numbers import (
     format_money,
     format_time,
 )
-from agent_desk.views.quota import Quota, draw_block, draw_compact
+from agent_desk.views.quota import Quota, Resets, draw_block, draw_compact
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
 from agent_desk.views.usage.model import Period, ProjectUsage, Totals, UsageModel
@@ -148,13 +148,15 @@ def render_usage(
     *,
     notice: Notice = "empty.today",
     period: Period = "today",
+    resets: Resets | None = None,
 ) -> Image.Image:
     """Draw a frame at any display size. With no model the frame is one centred `notice` (the
     empty day or week, the data still loading, no transcripts), and the strip marks `period`.
 
     With a `quota`, the row above the strip carries the compact indicator on the right (the
     update time moves to the left of that row) and the complete block sits under the summary;
-    the project rows keep whatever height is left, by their capacity rule."""
+    the project rows keep whatever height is left, by their capacity rule. With `resets` the
+    block also says when each window resets (the live view passes them)."""
     width, _ = size
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     image = Image.new("RGB", size, palette.background)
@@ -203,7 +205,7 @@ def render_usage(
     draw.text((updated_x, quota_row), updated, font=regular, fill=palette.muted_foreground)
     y = _draw_summary(draw, theme, width, y, _cells(model.totals, loc)) + space.xs
     if quota is not None:
-        y = draw_block(draw, theme, width, y, quota, loc) + space.xs
+        y = draw_block(draw, theme, width, y, quota, loc, resets) + space.xs
     _draw_rows(
         draw, theme, width, y, strip_top - row - space.sm, _clean(model.projects, regular), loc
     )

@@ -29,13 +29,14 @@ from agent_desk.daemon.transport import UnixTransport
 from agent_desk.theme import get_theme
 from agent_desk.views.approval.live import ApprovalLiveView
 from agent_desk.views.approval.render import approval_bindings
-from agent_desk.views.quota import slot
+from agent_desk.views.quota import Resets, block_height, draw_block, reset_text, slot
 from agent_desk.views.quota_text import Quota
 from agent_desk.views.strip import draw_strip
 from agent_desk.views.system.frames import render_error
 from agent_desk.views.usage.live import UsageLiveView
 from tests.daemon_helpers import short_dir
 from tests.host_helpers import FakeDisplay, _event
+from tests.test_usage_live import fixture_data
 
 NOW = 1_800_000_000.0
 LATER = NOW + 3600
@@ -507,3 +508,95 @@ def test_nothing_sensitive_is_logged_or_traced(caplog: pytest.LogCaptureFixture)
     blob = "\n".join(texts)
     for secret in ("23.456", str(ODD_RESETS), ODD_MARKER, os.fspath(Path.home())):
         assert secret not in blob
+
+
+# --- the reset line (the owner's choice at the FN-18 gate) -----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("loc", "session", "week"),
+    [
+        ("en", "resets 2:32 PM", "resets Fri 9:05 AM"),
+        ("pt-BR", "renova 14:32", "renova sex 09:05"),
+        ("es", "se renueva 14:32", "se renueva vie 9:05"),
+    ],
+)
+def test_the_reset_text_per_locale(loc: str, session: str, week: str) -> None:
+    moment = datetime.datetime(2026, 11, 20, 14, 32)  # a Friday
+    assert reset_text(moment, loc, with_day=False) == session
+    assert reset_text(moment.replace(hour=9, minute=5), loc, with_day=True) == week
+
+
+def test_every_weekday_has_a_name() -> None:
+    names = {
+        reset_text(datetime.datetime(2026, 11, 16 + n, 8, 0), "en", with_day=True) for n in range(7)
+    }
+    assert len(names) == 7
+
+
+def test_the_block_with_resets_keeps_its_height_whether_a_time_is_known_or_not() -> None:
+    width = 480
+    ends = []
+    for resets in ((None, None), (datetime.datetime(2026, 11, 20, 14, 32), None)):
+        image = Image.new("RGB", (width, 200), THEME.palette.background)
+        ends.append(
+            draw_block(ImageDraw.Draw(image), THEME, width, 10, Quota(25, 87), "en", resets)
+        )
+    assert ends == [10 + block_height(THEME, resets=True)] * 2
+    plain = Image.new("RGB", (width, 200), THEME.palette.background)
+    end = draw_block(ImageDraw.Draw(plain), THEME, width, 10, Quota(25, 87), "en")
+    assert end == 10 + block_height(THEME)
+
+
+def test_the_usage_frame_shows_the_reset_times(tmp_path: Path) -> None:
+    when = datetime.datetime(2026, 11, 20, 14, 32).astimezone()
+    resets: list[Resets] = [(None, None)]
+    usage = fixture_data()  # the block is drawn only when there is usage to show
+    queue = ApprovalQueue(Broker(), DecisionLog(tmp_path / "data"))
+    host = ViewHost(
+        queue,
+        {"approval": ApprovalLiveView(), "usage": UsageLiveView()},
+        loc="en",
+        quota=lambda: Quota(25, 87),
+        quota_resets=lambda: resets[0],
+        usage=lambda: usage,
+    )
+    display = FakeDisplay(supports_partial=False)
+    host.attach_display(display)
+    host.refresh()
+    host.input(InputEvent("knob_cw", 0.0))
+    host.refresh()
+    before = len(display.pushes)
+    resets[0] = (when, when)
+    host.refresh()
+    assert len(display.pushes) == before + 1  # a new reset time redraws the usage view
+
+
+def test_a_bad_reset_source_is_no_reset_line(tmp_path: Path) -> None:
+    queue = ApprovalQueue(Broker(), DecisionLog(tmp_path / "data"))
+    for bad in (lambda: ("14:32", None), lambda: (None,), lambda: 1 / 0):
+        host = ViewHost(queue, {"approval": ApprovalLiveView()}, quota_resets=bad)  # type: ignore[arg-type]
+        assert host._resets() == (None, None)
+
+
+def test_the_daemon_gives_the_local_reset_times_of_the_shown_windows() -> None:
+    async def body() -> None:
+        clock = Clock()
+        with short_dir() as base:
+            daemon = daemon_at(base, clock)
+            await daemon.start()
+            try:
+                soon = int(NOW) + 30
+                await send(daemon, wire(window(25, soon), window(87, int(LATER)), ODD_MARKER))
+                await until(lambda: daemon.host.quota() == Quota(25, 87))
+                session, week = daemon._quota_resets()
+                assert session is not None and week is not None
+                assert session.timestamp() == soon and week.timestamp() == int(LATER)
+                assert session.tzinfo is not None
+                clock.now = soon  # the session window reset: its time goes with its number
+                assert daemon._quota_resets()[0] is None
+            finally:
+                await daemon.stop()
+        assert daemon_at(base, Clock())._quota_resets() == (None, None)
+
+    asyncio.run(body())

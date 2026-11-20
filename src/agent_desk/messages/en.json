@@ -309,5 +309,13 @@
   "quota.sr.week": "Weekly quota: {percent} used.",
   "quota.sr.week.none": "Weekly quota: no data.",
   "config.error.quota_provider": "{path}: '{name}' must be statusline, none, or the name of an installed provider.",
-  "config.error.stale": "{path}: '{name}' must be a whole number of seconds from 60 to 86400."
+  "config.error.stale": "{path}: '{name}' must be a whole number of seconds from 60 to 86400.",
+  "quota.resets": "resets {when}",
+  "quota.day.mon": "Mon",
+  "quota.day.tue": "Tue",
+  "quota.day.wed": "Wed",
+  "quota.day.thu": "Thu",
+  "quota.day.fri": "Fri",
+  "quota.day.sat": "Sat",
+  "quota.day.sun": "Sun"
 }

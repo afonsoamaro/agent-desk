@@ -12,6 +12,7 @@ before the input, and an `AlwaysAllow` names a suggestion by position and digest
 the entry itself from the broker, so a view can never compose a rule.
 """
 
+import datetime
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
@@ -74,6 +75,8 @@ class ViewState:
     # Percent used of the session window and the week, as every frame shows them. The host sets
     # it on every refresh and adds it to the frame key, so a view never has to remember it.
     quota: Quota = Quota(None, None)
+    # When each shown window resets, in local time (session, week); None where it is not known.
+    quota_resets: tuple[datetime.datetime | None, datetime.datetime | None] = (None, None)
 
 
 @dataclass(frozen=True, slots=True)
