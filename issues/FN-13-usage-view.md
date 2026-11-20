@@ -272,3 +272,12 @@ Gate held on 2026-11-19 with the usage frames rendered from the owner's real tra
 - **Found while testing:** a line over the cap that fits inside one 1 MiB chunk was not caught (the cap was only checked on what carried over to the next chunk). Every complete line is now checked too.
 - **Mutation pass:** 19 of 19 killed. The plan's 16 (dedupe, per-field maximum, cross-file dedupe, naive-time refusal, synthetic skip, offset after the last newline, inode check, size-shrink check, `O_NOFOLLOW`, window cut on mtime, local date per slot, week-start rule, unpriced-model rule, the poller's validator and its no-overlap rule), plus the line cap and "approval is always kept". The planned "symlink skip in the walk" mutant was equivalent: `is_dir(follow_symlinks=False)` and `is_file(follow_symlinks=False)` already refuse links, so the separate `is_symlink()` check was removed, and following links in each of those two calls became the mutants instead. The linked-file one survived at first because `O_NOFOLLOW` still refused the open; the test now also requires that a link is never opened, so each layer is proven on its own.
 - **Debug tool on the owner's folder:** first read 34 to 43 s (123 files, 533 MB, I/O bound at 15% CPU under load from other sessions), second read 0.2 to 0.3 s opening only the 1 to 3 files being written; `grep -c "$HOME"` on its output printed 0.
+
+## Manual check
+Done on 2026-11-20 with the owner, in iTerm2, through the page. All four parts passed:
+- With nothing pending, the right arrow opened the usage view: `Reading sessions…` (pt-BR), then today's numbers from the real transcripts; `2` showed the week and `1` returned to today.
+- After one short Claude Code session, the update time moved and today's tokens rose within about a minute.
+- A permission request (`echo hello from FN-10` through the hook) preempted the usage view; `1` answered `allow` with exit 0 and the page went back to the usage view.
+- With `usage.transcripts_dir` pointing at a directory that does not exist, the view showed `No session transcripts found` (pt-BR).
+
+Every log call on the usage path was reviewed: each is a fixed text or carries only the provider kind and an exception class name, never a path, project, model or id. The screenshots hold real project names and stayed out of the repo.
