@@ -168,11 +168,19 @@ def test_a_payload_over_the_limit_is_not_parsed() -> None:
         (b"[1, 2]", "not_an_object"),
         (b'"text"', "not_an_object"),
         (b'{"rate_limits": [1]}', "no_rate_limits"),
-        (b"[" * 100_000 + b"]" * 100_000, "too_deep"),
     ],
 )
 def test_bad_input_never_raises(raw: bytes, reason: str) -> None:
     assert parse_statusline(raw) == Ignored(reason)
+
+
+def test_deep_nesting_never_raises() -> None:
+    # Whether the parser hits the recursion limit depends on the interpreter's stack; either
+    # way the result is a fixed reason, never an exception.
+    for raw in (b"[" * 100_000 + b"]" * 100_000, b'{"a":' * 100_000 + b"1" + b"}" * 100_000):
+        result = parse_statusline(raw)
+        assert isinstance(result, Ignored)
+        assert result.reason in ("too_deep", "not_an_object", "no_rate_limits")
 
 
 # --- the marker ------------------------------------------------------------------------------
