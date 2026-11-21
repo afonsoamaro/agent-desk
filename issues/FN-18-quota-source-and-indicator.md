@@ -215,3 +215,16 @@ Do not touch the approval queue, the decision log, the hook command, the theme, 
 
 ## Block decision
 Gate held on 2026-11-20 with the usage `week-cost` frame in both orientations, pt-BR, `Quota(25, 87)`, mock data only. **The owner chose to show the reset line** (the recommended option): `resets 14:32` under the session bar and `resets Fri 09:00` under the week bar. In landscape the project list gives up one row for it; portrait loses nothing. The line's room is kept even when a reset time is unknown, so nothing moves when it appears.
+
+## Execution notes
+- **Spike (step 1):** done with the owner on 2026-11-20, Claude Code 2.1.329, Max. `rate_limits` absent at session start and present with both windows from the first response on; `used_percentage` arrived as integers (the parser takes ints and floats); `--settings` replaced the user's status line for that session. A first attempt left no record and its cause was not found; the probe then also showed on the status line whether its write worked. Results and what is left unverified are in `docs/decisions/0003-quota-from-the-status-line.md`.
+- **Deviations from the plan.**
+  - The decision record is `0003`: `0002` was taken by FN-17.
+  - `format_percent` already lived in `views/numbers.py` (PP-05 moved it), which loads no Pillow, so the lazy imports in `views/usage/__init__.py` were not needed and that file is unchanged.
+  - The status line text follows `AGENT_DESK_LOCALE` or the system locale, not the config's `locale` key: reading the config would cost the command its startup budget.
+  - `check_quota` takes the clock as an argument; the daemon validates a plugin's reading against its own clock (the same one the freshness rule uses).
+  - The live usage view passes `resets` and the host has a second callable, `quota_resets`, next to `quota` (the owner kept the reset line at the gate). The reset times are part of the usage view's state key only, since no other view draws them.
+  - `tests/web_helpers.py` (the fake console) gained `quota()`, and the expected live frames in `tests/test_approval_live.py`, `tests/test_usage_live.py` and `tests/test_view_host.py` now carry the no-data quota: every live frame reserves the indicator's row.
+- **Mutation pass:** 15 of 15 killed (range, bool, the finite check on `as_of`, per-window `None`, no `rate_limits` sends nothing, the marker memory, stale, future, reset expiry, the floor, the wire re-validation, the frame key, the pass-through order, the plugin validator, the page's "only when it differs"). A first "finite" mutant on `used_percentage` survived because it was equivalent: NaN and the infinities already fail `0 <= x <= 100`. The redundant check was removed there and on `resets_at`, and kept on `as_of`, where NaN would pass both comparisons.
+- **Timing:** 20 runs of `uv run --offline agent-desk statusline` on the full fixture took 1.28 s in all (64 ms a run, uv included), load about 5.
+- **Visual check:** previews unchanged (22, 14 and 12 frames); live approval and usage frames through a real host with `Quota(25, 87)`, `Quota(None, None)` and `Quota(100, 100)` in both orientations: the indicator sits in PP-05's row and nothing shifts.

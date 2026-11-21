@@ -51,7 +51,7 @@ Rendering uses JetBrains Mono, bundled under the SIL Open Font License (`src/age
 
 ## Event schema
 
-Agents talk to agent-desk through a neutral contract: `schema/v1/event.json` (seven event kinds, discriminated by `kind`) and `schema/v1/decision.json`. The version is the directory, so a breaking change becomes `schema/v2/` and `v1` keeps working. The files are plain JSON Schema (draft 2020-12), so tools in other languages can generate types from them; `core/events.py` is the Python mirror and a test keeps the two in agreement.
+Agents talk to agent-desk through a neutral contract: `schema/v1/event.json` (seven event kinds, discriminated by `kind`), `schema/v1/decision.json` and `schema/v1/quota.json` (a status line report: two windows and a marker). The version is the directory, so a breaking change becomes `schema/v2/` and `v1` keeps working. The files are plain JSON Schema (draft 2020-12), so tools in other languages can generate types from them; `core/events.py` is the Python mirror and a test keeps the two in agreement.
 
 The Claude Code adapter (`agents/claude_code.py`) maps hook payloads like this:
 
@@ -229,6 +229,33 @@ cache_write = 3.75
 - **Which views.** `views.enabled` lists the views the knob reaches, in the `[views]` table; `approval` is always kept. It applies when `agent-desk run` starts.
 - **Check it.** `python -m agent_desk.providers.transcripts` reads your folder twice and prints counts and timings only (files, bytes, sessions, projects), never a name or a path.
 
+## Quota indicator
+
+Every frame shows how much of your Claude Code allowance is already used: the session window (Claude Code's rolling five hours) and the week (its seven days), as percent used, rounded down. The usage view also says when each window resets. The numbers are the ones Claude Code itself reports; whether they include your use from other clients of the same account (the web app, another machine) is not documented.
+
+- **Who gets them.** A claude.ai Pro, Max or Ultra login in Claude Code. With an API key Claude Code never reports them, and the indicator shows `- / -`.
+- **Where they come from.** Claude Code hands its status line command a JSON payload that carries the two windows. `agent-desk statusline` is such a command: it keeps the two numbers and a one-way marker, sends them to the daemon and exits at once. The rest of the payload (session id, folder, model, cost) never leaves it, and it writes no file and no log. No credential, token or account id is read or stored. Why this source and not another: `docs/decisions/0003-quota-from-the-status-line.md`.
+- **Set it up** in `~/.claude/settings.json`. If you have no status line, let agent-desk print one (`session 25% · week 87%`):
+
+```json
+{
+  "statusLine": { "type": "command", "command": "agent-desk statusline" }
+}
+```
+
+If you already have one, keep it: `--pass` copies the payload through unchanged to your command, and only then reports to the daemon.
+
+```json
+{
+  "statusLine": { "type": "command", "command": "agent-desk statusline --pass | ~/.claude/my-statusline.sh" }
+}
+```
+
+- **When it updates.** After each assistant message: the corner changes within about a second and a half. Do not set a `refreshInterval` for this command; a timer tick carries no new number. A re-run without a new response does not make an old number look new.
+- **When it goes blank.** A reading older than 15 minutes shows `-` (`quota.stale_seconds`, 60 to 86400), and so does a window once its reset time passes, until the next response. Nothing is kept across a daemon restart: the next message brings the numbers back.
+- **Caveats.** A project whose own settings set a `statusLine`, or `disableAllHooks`, reports nothing from its sessions. One account per machine is assumed; two would alternate.
+- **Another source.** `quota.provider` is `statusline` (the default), `none`, or a plugin (`docs/providers.md`).
+
 ## Views, displays and inputs
 
 The engine talks to three kinds of plugin through small contracts, so a new screen or a new pad never touches the queue.
@@ -295,7 +322,7 @@ Every frame of the approval and usage views, the view-error frame and the banner
 - Each number takes a theme color by how much is used: normal below 60%, warning from 60%, critical from 75%. The number is always printed, so the color is never the only signal.
 - No data (the source is unavailable, or it sent anything but a whole number from 0 to 100) shows `-`, muted. A stale or invented number is never shown as current.
 - The row is reserved whenever a frame has a quota, data or not, so nothing moves when the numbers come and go. The card above gives up one row for it.
-- The previews use mock numbers; reading the real ones comes in a later issue.
+- The previews use mock numbers; the live views get the real ones (see [Quota indicator](#quota-indicator)).
 
 The frames the engine shows outside any view (boot, setup, a view that failed, the missing-pad banner) have their own preview, `system`. It writes twelve frames: boot, setup key prompt, view error and banner in both orientations, and the setup test frame in four (landscape, portrait, and both turned half a revolution, which is how a display mounted upside down shows it):
 

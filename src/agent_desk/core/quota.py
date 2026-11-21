@@ -39,7 +39,7 @@ def used_percent(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     number = float(value)
-    return number if math.isfinite(number) and 0 <= number <= 100 else None
+    return number if 0 <= number <= 100 else None  # NaN and the infinities fail the range
 
 
 def reset_time(value: object) -> int | None:
@@ -67,7 +67,7 @@ def _check_window(value: object) -> Window | None:
         return Window(used, None)
     if isinstance(resets, bool) or not isinstance(resets, int | float):
         raise _Malformed
-    if not math.isfinite(resets) or not 0 <= resets <= MAX_RESETS_AT:
+    if not 0 <= resets <= MAX_RESETS_AT:  # NaN and the infinities fail the range
         raise _Malformed
     return Window(used, float(resets))
 
@@ -77,6 +77,7 @@ def check_quota(value: object, now: float | None = None) -> QuotaReading | None:
     if not isinstance(value, QuotaReading):
         return None
     as_of = value.as_of
+    # finite first: NaN would pass both comparisons below
     if isinstance(as_of, bool) or not isinstance(as_of, int | float) or not math.isfinite(as_of):
         return None
     current = time.time() if now is None else now
