@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_desk.displays.virtual.page import FrameRef, PageState, render_page
+from agent_desk.displays.virtual.page import FrameRef, PageState, render_css, render_page
 from agent_desk.i18n import LOCALES, t
 from agent_desk.views.approval.render import approval_bindings
 from agent_desk.views.contract import Bindings
@@ -190,3 +190,29 @@ def test_the_script_parses(tmp_path: Path) -> None:
 def test_the_script_ships_inside_the_package() -> None:
     assert files("agent_desk.displays.virtual").joinpath("page.js").is_file()
     assert json.dumps(SCRIPT)  # readable text
+
+
+# --- the quota sentence ---------------------------------------------------------------------
+
+
+def test_the_quota_sentence_is_a_polite_live_region_and_is_escaped() -> None:
+    page = render_page(
+        approval_bindings(has_request=True, confirming=False, loc="en"),
+        PageState("connected", True),
+        frame=FRAME,
+        loc="en",
+        live=True,
+        quota_text='<b>25%</b> "x"',
+    )
+    assert (
+        '<p class="quota-text" aria-live="polite">&lt;b&gt;25%&lt;/b&gt; &quot;x&quot;</p>' in page
+    )
+    assert "<b>" not in page
+
+
+def test_the_quota_sentence_is_visually_hidden_without_a_color() -> None:
+    css = render_css()
+    rule = css[css.index(".quota-text {") : css.index("}", css.index(".quota-text {"))]
+    for declaration in ("position: absolute", "clip-path: inset(50%)", "overflow: hidden"):
+        assert declaration in rule
+    assert "color" not in rule and "display: none" not in rule

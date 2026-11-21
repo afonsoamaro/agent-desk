@@ -42,6 +42,15 @@ status.found[".reason"] = reason;
 const image = new El();
 const figure = new El();
 const knobLabel = new El();
+const quotaText = new El();
+quotaText.textContent = "Q0";  // the sentence the server wrote into the page
+let quotaWrites = 0;
+Object.defineProperty(quotaText, "textContent", {
+  get() { return this._text; },
+  set(value) { quotaWrites += 1; this._text = value; },
+});
+quotaText._text = "Q0";
+quotaWrites = 0;
 const names = ["key1", "key2", "key3", "knob_ccw", "knob_press", "knob_cw"];
 const buttons = names.map((name) => {
   const button = new HTMLButtonElement({ input: name });
@@ -65,6 +74,7 @@ const sandbox = {
       if (selector === "img.frame") return image;
       if (selector === ".screen") return figure;
       if (selector === ".knob-label") return knobLabel;
+      if (selector === ".quota-text") return quotaText;
       const match = /^button\[data-input="(\w+)"\]$/.exec(selector);
       return match ? buttons[names.indexOf(match[1])] : null;
     },
@@ -89,7 +99,7 @@ vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox);
 
 const source = sources[0];
 const state = (overrides = {}) => JSON.stringify({
-  seq: 7, width: 480, height: 320, knob: "next",
+  seq: 7, width: 480, height: 320, knob: "next", quota: "Q0",
   keys: [
     { key: "1", label: "ALLOW", tone: "success", aria: "Key 1: ALLOW", used: true },
     { key: "2", label: "DENY", tone: "destructive", aria: "Key 2: DENY", used: true },
@@ -131,6 +141,16 @@ const view = () => ({
     try { source.fire("state", { data: "not json" }); source.fire("state", { data: "{}" }); } catch (e) { threw = true; }
     out.threw = threw;
     out.view = view();
+  } else if (scenario === "quota") {
+    source.fire("open");
+    out.initial = quotaText.textContent;
+    const seen = [];
+    for (const sentence of ["Q0", "Q1", "Q1", "Q2", "Q2"]) {
+      source.fire("state", { data: state({ quota: sentence }) });
+      seen.push(quotaText.textContent);
+    }
+    out.seen = seen;
+    out.writes = quotaWrites;
   } else if (scenario === "click") {
     source.fire("open");
     source.fire("state", { data: state() });

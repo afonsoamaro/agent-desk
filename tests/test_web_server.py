@@ -12,6 +12,7 @@ from agent_desk.displays.virtual.page import controls_state
 from agent_desk.displays.virtual.server import MAX_CONNECTIONS, MAX_STREAMS, VirtualDisplayServer
 from agent_desk.views.approval.render import approval_bindings
 from agent_desk.views.contract import Bindings
+from agent_desk.views.quota_text import Quota
 from tests.web_helpers import FakeConsole, FakeHost, Stream, fetch, make_server
 
 RED = Image.new("RGB", SIZE, "red")
@@ -343,3 +344,25 @@ def test_a_frame_pushed_with_nobody_watching_is_kept_for_the_next_tab() -> None:
         await stream.close()
 
     _serving(scenario)
+
+
+# --- the quota for screen readers -----------------------------------------------------------
+
+
+def test_the_page_and_the_state_carry_the_quota_sentence() -> None:
+    console = FakeConsole()
+    console.quota_value = Quota(25, 87)
+
+    async def scenario(server: VirtualDisplayServer, console: FakeConsole, host: FakeHost) -> None:
+        _, _, body = await fetch(server.port, "/")
+        sentence = "Session window: 25% used. Weekly quota: 87% used."
+        assert f'<p class="quota-text" aria-live="polite">{sentence}</p>' in body.decode()
+        stream = await Stream.open(server.port)
+        assert (await stream.state())["quota"] == sentence
+        console.quota_value = Quota(None, None)
+        server._display.push(BLUE, None)
+        later = await stream.state()
+        assert later["quota"] == "Session window: no data. Weekly quota: no data."
+        await stream.close()
+
+    _serving(scenario, console=console, host=FakeHost(frame=RED))

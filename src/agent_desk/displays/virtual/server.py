@@ -43,6 +43,7 @@ from agent_desk.displays.virtual.page import (
 from agent_desk.displays.virtual.security import Rejection, check_action, check_common
 from agent_desk.theme import font_path
 from agent_desk.views.contract import Bindings
+from agent_desk.views.quota_text import Quota, quota_sentence
 
 MAX_CONNECTIONS = 32
 MAX_STREAMS = 8
@@ -61,6 +62,8 @@ class Console(Protocol):
     def input(self, event: InputEvent) -> None: ...
 
     def bindings(self) -> Bindings | None: ...
+
+    def quota(self) -> Quota: ...
 
 
 def check_loopback(bind: str) -> None:
@@ -219,7 +222,11 @@ class VirtualDisplayServer:
             frame=frame,
             loc=self._loc,
             live=True,
+            quota_text=self._quota_text(),
         )
+
+    def _quota_text(self) -> str:
+        return quota_sentence(self._console.quota(), self._loc)
 
     def _state(self) -> str:
         width, height = self._display.size
@@ -228,6 +235,7 @@ class VirtualDisplayServer:
             "width": width,
             "height": height,
             **controls_state(self._bindings(), self._loc).to_dict(),
+            "quota": self._quota_text(),
         }
         return json.dumps(state, separators=(",", ":"), ensure_ascii=True)
 

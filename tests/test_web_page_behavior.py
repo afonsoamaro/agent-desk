@@ -131,3 +131,10 @@ def test_a_held_enter_on_a_focused_button_never_clicks_again() -> None:
 def test_a_repeated_key_that_is_not_ours_is_left_alone() -> None:
     out = _run("repeat", f"#token={TOKEN}")
     assert out["preventedOther"] == []
+
+
+def test_the_quota_sentence_is_rewritten_only_when_it_changes() -> None:
+    out = _run("quota")
+    assert out["initial"] == "Q0"  # the server's sentence from the first paint
+    assert out["seen"] == ["Q0", "Q1", "Q1", "Q2", "Q2"]
+    assert out["writes"] == 2  # Q1 and Q2: a repeat is never announced again
