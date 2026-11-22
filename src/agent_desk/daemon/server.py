@@ -48,9 +48,18 @@ from agent_desk.daemon.transport import (
 from agent_desk.displays.virtual.display import VirtualDisplay
 from agent_desk.displays.virtual.security import new_token
 from agent_desk.displays.virtual.server import VirtualDisplayServer
+from agent_desk.daemon.status import (
+    DaemonStatus,
+    InputState,
+    Mode,
+    WebState,
+    remove_status,
+    write_status,
+)
 from agent_desk.displays.virtual.session import remove_session, write_session
+from agent_desk.executable import process_image
 from agent_desk.i18n import resolve_locale, t
-from agent_desk.inputs.ch57x import InputPermissionError
+from agent_desk.inputs.ch57x import Access, InputPermissionError
 from agent_desk.telemetry import setup_telemetry
 from agent_desk.views.approval.live import ApprovalLiveView
 from agent_desk.views.contract import LiveView
@@ -214,6 +223,7 @@ class Daemon:
         provider_eps: Iterable[EntryPoint] | None = None,
         clock: Callable[[], float] = time.time,
         quota_interval: float = QUOTA_INTERVAL,
+        mode: Mode = "foreground",
     ) -> None:
         e = os.environ if env is None else env
         self._runtime_dir = runtime_dir
@@ -253,6 +263,10 @@ class Daemon:
         self._web: VirtualDisplayServer | None = None
         self._drivers = tuple(drivers)
         self._inputs = RemapSink(self.host)
+        self._mode: Mode = mode
+        self._input_state: InputState = "none"
+        self._web_state: WebState = "on"
+        self._wrote_status = False
         # No path: the defaults, and no file is read (tests never touch the user's config).
         self._config_store = None if config_path is None else ConfigStore(config_path, self._uid)
         self._config_poll = config_poll
@@ -374,6 +388,7 @@ class Daemon:
         self._start_inputs()
         self._start_usage()
         self._start_quota()
+        self._write_status()
         if self._config_store is not None:
             self._config_task = asyncio.create_task(self._watch_config())
 
@@ -412,16 +427,37 @@ class Daemon:
             except Exception:
                 _log.warning("config check failed")
 
+    def _write_status(self) -> None:
+        """Tell `agent-desk service status` how this daemon runs. Never fatal."""
+        try:
+            status = DaemonStatus(
+                os.getpid(), self._mode, self._input_state, self._web_state, str(process_image())
+            )
+            write_status(self._runtime_dir, status, self._uid)
+        except Exception:
+            _log.warning("status file not written")
+            return
+        self._wrote_status = True
+
     def _start_inputs(self) -> None:
         """Start the input drivers. Never fatal: the page and the hooks do not depend on a pad."""
+        states: list[InputState] = []
         for driver in self._drivers:
             try:
                 driver.start(self._inputs)
+                states.append("granted")
             except InputPermissionError as exc:
+                states.append("unknown" if exc.access is Access.UNKNOWN else "denied")
                 _log.warning("input driver unavailable: permission")
-                print(t("input.permissionMissing", self._locale, app=exc.app), file=sys.stderr)
+                if self._mode == "service":  # no path in the service's log
+                    print(t("service.log.permissionMissing", self._locale), file=sys.stderr)
+                else:
+                    print(t("input.permissionMissing", self._locale, app=exc.app), file=sys.stderr)
             except Exception:
+                states.append("failed")
                 _log.warning("input driver failed to start")
+        worst = [state for state in states if state != "granted"]
+        self._input_state = worst[0] if worst else ("granted" if states else "none")
 
     async def _start_web(self) -> None:
         """Serve the virtual display. Never fatal: a hook round trip does not depend on it."""
@@ -434,11 +470,13 @@ class Daemon:
             await server.start()
         except OSError:
             _log.warning("virtual display disabled: port unavailable")
+            self._web_state = "port_unavailable"
             return
         try:
             write_session(self._runtime_dir, server.port, token, self._uid)
         except OSError:
             _log.warning("virtual display disabled: session file not written")
+            self._web_state = "session_failed"
             await server.stop()
             return
         self._web = server
@@ -457,6 +495,9 @@ class Daemon:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._config_task
             self._config_task = None
+        if self._wrote_status:
+            remove_status(self._runtime_dir)  # first: `service status` must not report a dead pid
+            self._wrote_status = False
         for driver in self._drivers:
             driver.stop()  # first: a key must not reach a host that is shutting down
         if self._usage_poller is not None:

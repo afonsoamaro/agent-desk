@@ -391,3 +391,71 @@ def test_candidates_start_nothing() -> None:
     driver, backend, _ = _driver()
     driver.candidates(None)
     assert backend.started == 0
+
+
+# --- asking for the permission (the run-at-login service) ------------------------------------
+
+
+def _asking(access: Access, answer: bool) -> tuple[Ch57xDriver, FakeBackend, Sink, list[int]]:
+    backend = FakeBackend((PAD,))
+    asked: list[int] = []
+
+    def request() -> bool:
+        asked.append(1)
+        return answer
+
+    driver = Ch57xDriver(backend, lambda: access, env={}, request_access=request)
+    return driver, backend, Sink(), asked
+
+
+def test_an_unasked_permission_is_requested_once_and_a_grant_starts_the_pad() -> None:
+    async def run() -> None:
+        driver, backend, sink, asked = _asking(Access.UNKNOWN, True)
+        driver.start(sink)
+        assert asked == [1] and backend.started == 1
+
+    asyncio.run(run())
+
+
+def test_a_refused_request_raises_with_unknown_and_opens_nothing() -> None:
+    async def run() -> None:
+        driver, backend, sink, asked = _asking(Access.UNKNOWN, False)
+        with pytest.raises(InputPermissionError) as caught:
+            driver.start(sink)
+        assert caught.value.access is Access.UNKNOWN
+        assert asked == [1] and backend.started == 0
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("access", [Access.DENIED, Access.GRANTED])
+def test_a_permission_already_decided_is_never_requested(access: Access) -> None:
+    async def run() -> None:
+        driver, _backend, sink, asked = _asking(access, True)
+        if access is Access.DENIED:
+            with pytest.raises(InputPermissionError) as caught:
+                driver.start(sink)
+            assert caught.value.access is Access.DENIED
+        else:
+            driver.start(sink)
+        assert asked == []
+
+    asyncio.run(run())
+
+
+def test_without_a_requester_unknown_still_raises_as_before() -> None:
+    async def run() -> None:
+        driver, backend, sink = _driver(Access.UNKNOWN)
+        with pytest.raises(InputPermissionError) as caught:
+            driver.start(sink)
+        assert caught.value.access is Access.UNKNOWN and backend.started == 0
+
+    asyncio.run(run())
+
+
+def test_the_permission_error_pickles_with_both_fields() -> None:
+    import pickle
+
+    error = pickle.loads(pickle.dumps(InputPermissionError("python3.14", Access.UNKNOWN)))
+    assert (error.app, error.access) == ("python3.14", Access.UNKNOWN)
+    assert InputPermissionError("Warp").access is Access.DENIED

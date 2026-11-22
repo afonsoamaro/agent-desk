@@ -22,3 +22,14 @@ def test_the_driver_is_registered_under_the_inputs_group() -> None:
 
     found = {e.name: e.value for e in entry_points(group="agent_desk.inputs")}
     assert found.get("ch57x") == "agent_desk.inputs.ch57x:create_driver"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="IOKit only exists on macOS")
+def test_only_the_service_asks_for_the_permission() -> None:
+    from agent_desk.inputs.ch57x.iokit import request_listen_access
+
+    terminal = create_driver()
+    service = create_driver(request_access=True)
+    assert isinstance(terminal, Ch57xDriver) and isinstance(service, Ch57xDriver)
+    assert terminal._request_access is None
+    assert service._request_access is request_listen_access
