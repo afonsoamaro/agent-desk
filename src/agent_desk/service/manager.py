@@ -222,7 +222,7 @@ class LaunchAgentManager:
             try:
                 fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_APPEND, 0o600)
             except OSError:
-                raise self._unsafe(log, "not_a_file")
+                raise self._unsafe(log, "not_a_file") from None
             try:
                 info = os.fstat(fd)
                 if not stat.S_ISREG(info.st_mode) or info.st_uid != self.ctx.uid:
@@ -411,7 +411,10 @@ class LaunchAgentManager:
 
     def _mismatch(self, service_env: Mapping[str, str]) -> None:
         pairs = (
-            (paths.runtime_dir(self.ctx.env, self.ctx.uid), paths.runtime_dir(service_env, self.ctx.uid)),
+            (
+                paths.runtime_dir(self.ctx.env, self.ctx.uid),
+                paths.runtime_dir(service_env, self.ctx.uid),
+            ),
             (paths.data_dir(self.ctx.env), paths.data_dir(service_env)),
         )
         for here, there in pairs:

@@ -188,7 +188,15 @@ def temporary_setup(tmp_path: Path, *, reports: bool = True) -> Iterator[Setup]:
     with short_dir() as runtime:
         env = {"HOME": str(home), "XDG_RUNTIME_DIR": str(runtime)}
         setup = Setup(
-            home, runtime, exe, python, FakeLaunchctl(), FakeClock(), io.StringIO(), io.StringIO(), env
+            home,
+            runtime,
+            exe,
+            python,
+            FakeLaunchctl(),
+            FakeClock(),
+            io.StringIO(),
+            io.StringIO(),
+            env,
         )
         if reports:
             setup.launchctl.on_start = setup.report

@@ -4,6 +4,7 @@ import os
 import plistlib
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -17,9 +18,9 @@ TARGET = f"gui/{UID}/{LABEL}"
 
 
 @pytest.fixture
-def s(tmp_path: Path) -> Setup:
+def s(tmp_path: Path) -> Iterator[Setup]:
     with temporary_setup(tmp_path) as setup:
-        yield setup  # type: ignore[misc]
+        yield setup
 
 
 def mode(path: Path) -> int:

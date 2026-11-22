@@ -37,6 +37,14 @@ from agent_desk.daemon.host import ViewHost
 from agent_desk.daemon.providers import NONE, ProviderPoller, resolve_provider
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.daemon.quota import QuotaInbox, quota_from_wire
+from agent_desk.daemon.status import (
+    DaemonStatus,
+    InputState,
+    Mode,
+    WebState,
+    remove_status,
+    write_status,
+)
 from agent_desk.daemon.transport import (
     WIRE_VERSION,
     bind_unix_socket,
@@ -48,14 +56,6 @@ from agent_desk.daemon.transport import (
 from agent_desk.displays.virtual.display import VirtualDisplay
 from agent_desk.displays.virtual.security import new_token
 from agent_desk.displays.virtual.server import VirtualDisplayServer
-from agent_desk.daemon.status import (
-    DaemonStatus,
-    InputState,
-    Mode,
-    WebState,
-    remove_status,
-    write_status,
-)
 from agent_desk.displays.virtual.session import remove_session, write_session
 from agent_desk.executable import process_image
 from agent_desk.i18n import resolve_locale, t

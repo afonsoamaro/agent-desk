@@ -114,11 +114,11 @@ class Ch57xDriver:
         if self._sink is not None:
             return
         access = self._check_access()
-        if access is Access.UNKNOWN and self._request_access is not None:
-            # Asking registers this binary in the Input Monitoring list, so the user can switch
-            # it on there (a LaunchAgent has no terminal that would hold the grant instead).
-            if self._request_access():
-                access = Access.GRANTED
+        # Asking registers this binary in the Input Monitoring list, so the user can switch it on
+        # there (a LaunchAgent has no terminal that would hold the grant instead).
+        asking = access is Access.UNKNOWN and self._request_access is not None
+        if asking and self._request_access is not None and self._request_access():
+            access = Access.GRANTED
         if access is not Access.GRANTED:
             raise InputPermissionError(permission_app(self._env), access)
         self._loop = asyncio.get_running_loop()
