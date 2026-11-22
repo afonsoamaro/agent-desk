@@ -1,0 +1,35 @@
+{
+  "issue": "FN-18",
+  "verdict": "approved",
+  "score": 99,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 25,
+    "tests": 20,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 10,
+    "guidelines": 10,
+    "discipline": 5
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 41.57,
+    "verification_usd": 1.42,
+    "total_usd": 42.99
+  },
+  "time": {
+    "wall_clock_min": 2735,
+    "active_min": 151
+  },
+  "interactions": {
+    "user_messages": 10
+  },
+  "notes": "Discovery spike first with the owner (Claude Code 2.1.329: rate_limits absent until the first response, integer used_percentage, --settings replaces the status line for the session). Owner gate kept the reset line on the usage view. Mutation pass 15/15. Manual check passed in three parts (plain form, staleness at 60 s, --pass); a first staleness attempt ran against a daemon without the scratch config and was redone. VoiceOver not run. Checks run with LANG=en_US.UTF-8 (FN-19)."
+}
