@@ -63,7 +63,12 @@ def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
             p.add_argument("--factory", action="store_true", help=tr("cli.arg.factory"))
             p.add_argument("--dry-run", action="store_true", help=tr("cli.arg.remap_dry_run"))
         elif name == "service":
-            p.add_argument("action", choices=["install", "uninstall"], help=tr("cli.arg.action"))
+            p.add_argument(
+                "action",
+                choices=["install", "uninstall", "status", "restart"],
+                help=tr("cli.arg.action"),
+            )
+            p.add_argument("--dry-run", action="store_true", help=tr("cli.arg.dryRun"))
         elif name in ("install-hooks", "uninstall-hooks"):
             p.add_argument("--project", action="store_true", help=tr("cli.arg.project"))
             p.add_argument("--yes", action="store_true", help=tr("cli.arg.yes"))
@@ -174,8 +179,10 @@ def _run(
     clock = monotonic or time.monotonic
     started = clock()
     if service:
-        for fd in (1, 2):
-            trim_log_fd(fd)
+        from agent_desk.service.spec import ERR_LOG, OUT_LOG
+
+        for fd, name in ((1, OUT_LOG), (2, ERR_LOG)):
+            trim_log_fd(fd, paths.log_dir() / name)
         configure_service_logging()
 
     async def serve() -> None:
@@ -216,6 +223,39 @@ def _run(
         print(t("run.unsafe_runtime_dir", loc, path=paths.runtime_dir()), file=sys.stderr)
         return 1
     return 0
+
+
+def _service(action: str, dry_run: bool, loc: str) -> int:
+    import os
+    import shutil
+    import time
+
+    from agent_desk import paths
+    from agent_desk.i18n import t
+    from agent_desk.service import Context, manager_for
+    from agent_desk.service.launchd import run_launchctl
+
+    ctx = Context(
+        runner=run_launchctl,
+        home=paths.home_dir(),
+        uid=os.getuid(),
+        env=os.environ,
+        loc=loc,
+        out=sys.stdout,
+        err=sys.stderr,
+        monotonic=time.monotonic,
+        sleep=time.sleep,
+        argv0=sys.argv[0],
+        which=shutil.which,
+    )
+    manager = manager_for(sys.platform, ctx)
+    if manager is None:
+        print(t("service.unsupported", loc), file=sys.stderr)
+        return EXIT_NOT_IMPLEMENTED
+    if action == "install":
+        return manager.install(dry_run)
+    actions = {"uninstall": manager.uninstall, "status": manager.status, "restart": manager.restart}
+    return actions[action]()
 
 
 def _open(loc: str) -> int:
@@ -368,6 +408,7 @@ def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None 
         "uninstall-hooks": lambda: _hooks_command(args, loc, install=False),
         "remap": lambda: _remap(args, loc),
         "setup": lambda: _setup(loc),
+        "service": lambda: _service(args.action, args.dry_run, loc),
     }
     handler = handlers.get(args.command)
     if handler is not None:

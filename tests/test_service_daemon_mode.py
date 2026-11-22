@@ -3,6 +3,9 @@
 import io
 import logging
 import os
+import shutil
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -34,7 +37,7 @@ def test_a_big_log_keeps_its_last_part_from_a_line_start(tmp_path: Path) -> None
     path.write_bytes(body)
     fd = os.open(path, os.O_WRONLY | os.O_APPEND)
     try:
-        assert trim_log_fd(fd)
+        assert trim_log_fd(fd, path)
         os.write(fd, b"after\n")  # launchd's fd keeps appending at the new end
     finally:
         os.close(fd)
@@ -52,7 +55,7 @@ def test_a_small_log_is_left_alone(tmp_path: Path) -> None:
     path.write_bytes(body)
     fd = os.open(path, os.O_WRONLY | os.O_APPEND)
     try:
-        assert not trim_log_fd(fd)
+        assert not trim_log_fd(fd, path)
     finally:
         os.close(fd)
     assert path.read_bytes() == body
@@ -61,13 +64,13 @@ def test_a_small_log_is_left_alone(tmp_path: Path) -> None:
 def test_a_pipe_and_dev_null_are_left_alone() -> None:
     read, write = os.pipe()
     try:
-        assert not trim_log_fd(write, limit=0)
+        assert not trim_log_fd(write, Path(os.devnull), limit=0)
     finally:
         os.close(read)
         os.close(write)
     fd = os.open(os.devnull, os.O_WRONLY)
     try:
-        assert not trim_log_fd(fd, limit=0)
+        assert not trim_log_fd(fd, Path(os.devnull), limit=0)
     finally:
         os.close(fd)
 
@@ -77,7 +80,20 @@ def test_a_log_owned_by_someone_else_is_left_alone(tmp_path: Path) -> None:
     path.write_bytes(lines(100))
     fd = os.open(path, os.O_WRONLY)
     try:
-        assert not trim_log_fd(fd, limit=10, uid=os.getuid() + 1)
+        assert not trim_log_fd(fd, path, limit=10, uid=os.getuid() + 1)
+    finally:
+        os.close(fd)
+    assert len(path.read_bytes()) == 9900
+
+
+def test_a_path_that_is_another_file_is_left_alone(tmp_path: Path) -> None:
+    path = tmp_path / "err.log"
+    path.write_bytes(lines(100))
+    other = tmp_path / "other.log"
+    other.write_bytes(lines(100))
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND)
+    try:
+        assert not trim_log_fd(fd, other, limit=10)
     finally:
         os.close(fd)
     assert len(path.read_bytes()) == 9900
@@ -153,15 +169,18 @@ def test_hold_until_does_not_wait_after_ten_seconds() -> None:
 
 
 @pytest.fixture
-def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+def isolated(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
     """No real runtime, data or config directory, and the root logger restored."""
-    for name in ("XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
+    for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME"):
         monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    runtime = Path(tempfile.mkdtemp(dir="/tmp", prefix="ad-"))  # short enough for the socket
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr("agent_desk.inputs.ch57x.create_driver", lambda **_kw: None)
     logger = logging.getLogger("agent_desk")
     saved = (list(logger.handlers), logger.level, logger.propagate)
-    yield tmp_path
+    yield runtime
+    shutil.rmtree(runtime, ignore_errors=True)
     logger.handlers[:] = saved[0]
     logger.setLevel(saved[1])
     logger.propagate = saved[2]

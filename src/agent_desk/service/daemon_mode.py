@@ -12,6 +12,7 @@ import os
 import stat
 import sys
 from collections.abc import Callable
+from pathlib import Path
 from typing import TextIO
 
 LOG_LIMIT = 1024 * 1024
@@ -22,19 +23,33 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
 def trim_log_fd(
-    fd: int, *, limit: int = LOG_LIMIT, keep: int = LOG_KEEP, uid: int | None = None
+    fd: int,
+    path: Path,
+    *,
+    limit: int = LOG_LIMIT,
+    keep: int = LOG_KEEP,
+    uid: int | None = None,
 ) -> bool:
-    """Cut a log file over `limit` bytes down to its last `keep` bytes, from a line start.
+    """Cut the log behind `fd` to its last `keep` bytes, from a line start, once it is over
+    `limit`.
 
-    Only a regular file owned by the user is touched: a terminal, a pipe or `/dev/null` are left
-    alone. True when the file was trimmed.
+    launchd opens the log write-only, so the tail is read through `path`, and only when `path`
+    is that very file (same device and inode), a regular file owned by the user. A terminal, a
+    pipe, `/dev/null` or any other file is left alone. True when the log was trimmed.
     """
     me = os.getuid() if uid is None else uid
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != me or info.st_size <= limit:
             return False
-        tail = os.pread(fd, keep, info.st_size - keep)
+        reader = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            same = os.fstat(reader)
+            if (same.st_dev, same.st_ino) != (info.st_dev, info.st_ino):
+                return False
+            tail = os.pread(reader, keep, info.st_size - keep)
+        finally:
+            os.close(reader)
         start = tail.find(b"\n")
         tail = tail[start + 1 :] if start >= 0 else b""
         os.ftruncate(fd, 0)

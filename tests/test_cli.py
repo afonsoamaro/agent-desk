@@ -24,19 +24,54 @@ def test_help_lists_all_eleven_subcommands(capsys: pytest.CaptureFixture[str]) -
         assert name in out
 
 
+class _FakeManager:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+
+    def install(self, dry_run: bool = False) -> int:
+        self.calls.append(("install", dry_run))
+        return 0
+
+    def uninstall(self) -> int:
+        self.calls.append(("uninstall", None))
+        return 0
+
+    def status(self) -> int:
+        self.calls.append(("status", None))
+        return 1
+
+    def restart(self) -> int:
+        self.calls.append(("restart", None))
+        return 0
+
+
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "call", "code"),
     [
-        ["service", "install"],
+        (["service", "install"], ("install", False), 0),
+        (["service", "install", "--dry-run"], ("install", True), 0),
+        (["service", "uninstall"], ("uninstall", None), 0),
+        (["service", "status"], ("status", None), 1),
+        (["service", "restart"], ("restart", None), 0),
     ],
 )
-def test_stubs_exit_2_and_keep_stdout_clean(
-    argv: list[str], capsys: pytest.CaptureFixture[str]
+def test_service_actions_reach_the_platform_manager(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], call: tuple[str, object], code: int
 ) -> None:
-    assert main(argv) == EXIT_NOT_IMPLEMENTED
+    fake = _FakeManager()
+    monkeypatch.setattr("agent_desk.service.manager_for", lambda _platform, _ctx: fake)
+    assert main(argv) == code
+    assert fake.calls == [call]
+
+
+def test_service_off_macos_exits_2_and_keeps_stdout_clean(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("agent_desk.service.manager_for", lambda _platform, _ctx: None)
+    assert main(["service", "install"]) == EXIT_NOT_IMPLEMENTED
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert argv[0] in captured.err
+    assert "macOS" in captured.err
 
 
 def test_help_follows_the_locale(monkeypatch: pytest.MonkeyPatch) -> None:
