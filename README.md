@@ -130,7 +130,7 @@ Accepted risks: without the token the page shows the frames, so another process 
 
 The daemon reads the pad's three keys and knob (VID `1189`, PID `8890`) through IOKit with a shared open: no root, and the pad stays an ordinary keyboard for the rest of the system. The reasoning and the measurements are in `docs/decisions/0001-macos-hid-via-ctypes.md`.
 
-- **Permission.** macOS lets a process read input devices only with Input Monitoring. Grant it to the app that runs `agent-desk run` (your terminal) in System Settings > Privacy & Security > Input Monitoring, then quit and reopen that app. Without it, `agent-desk run` says which app needs it and keeps serving the virtual display.
+- **Permission.** macOS lets a process read input devices only with Input Monitoring. Grant it to the app that runs `agent-desk run` (your terminal) in System Settings > Privacy & Security > Input Monitoring, then quit and reopen that app. The run-at-login service needs it for its Python instead (see Running at login). Without it, `agent-desk run` says which app needs it and keeps serving the virtual display.
 - **Remap.** After `agent-desk remap` (below) the pad sends F13, F19, F20 (keys) and F16, F17, F18 (knob), which macOS does not bind to media, volume or brightness. The factory media usages are understood too, so the pad works before you remap it.
 - **Check it.** `python -m agent_desk.inputs.ch57x` prints each pad that connects with its identity, then each input with its delay from the device; `--raw` also prints every HID value before the mapping.
 - A press that arrives twice within 30 ms (the firmware does this) counts once. A held key repeats, and each repeat is an input. The host drops the repeats that follow a change on screen (see the view host section).
@@ -150,6 +150,19 @@ Out of the box the pad sends media keys, so every press also plays, pauses or ch
 - **The keys still reach the focused app.** A shared read cannot stop the key event: after the remap no app reacts to F13 to F20 as media, but an editor may mark a document as edited and a terminal receives an escape sequence (iTerm2 sends Ctrl+P for F20). Blocking the pad's keys before they reach apps is planned separately.
 
 The maps are in `src/agent_desk/inputs/ch57x/keymaps/` in the tool's own format, so you can also feed one to the tool by hand: `ch57x-keyboard-tool --product-id 34960 upload keymaps/agent-desk.yaml`.
+
+## Running at login (macOS)
+
+`agent-desk service install` keeps the daemon running without a terminal window: it starts at login and again after a crash.
+
+- **What it writes.** One LaunchAgent, `~/Library/LaunchAgents/local.agent-desk.daemon.plist` (mode `0644`), that runs `<absolute path of agent-desk> run --service`. The path is the installed command you ran, never looked up on `PATH`, and install refuses it when the script, its Python or a folder above them can be changed by another user. Run it from where the tool is installed (`uv tool install`, or the project's virtual environment); a tool under Desktop, Documents, Downloads or iCloud Drive gets a warning, because macOS may not start a job from there.
+- **What it carries.** Only `HOME`, a system `PATH`, your current language, `OTEL_TRACES_EXPORTER=none`, and, when set, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_RUNTIME_DIR`, `AGENT_DESK_CONFIG`, `AGENT_DESK_WEB_PORT` and `AGENT_DESK_PERMISSION_WAIT`. Nothing else from your shell reaches the plist (it is world-readable), so tokens and exporter headers stay out. `--dry-run` prints the plist, those names and the `launchctl` commands, and changes nothing.
+- **When it restarts.** After a crash or a non-zero exit, at most every 30 s. Never after a clean stop: logging out, `uninstall`, or a condition a restart cannot fix (another daemon already running, an unsafe runtime folder), where the service stops after 10 s and stays stopped. A taken web port does not stop it: the hooks and the pad keep working without the virtual display. It runs only in a graphical login, so an SSH session never starts a second one.
+- **Input Monitoring.** Under launchd there is no terminal to hold the permission, so it belongs to the Python binary that runs the daemon. On the first start the service asks once, which puts that binary in System Settings > Privacy & Security > Input Monitoring; switch it on (or add it with "+", Cmd+Shift+G and the path), then run `agent-desk service restart`. `agent-desk service status` prints the exact path. A Python upgrade changes that path, and the permission has to be granted again.
+- **Logs.** `~/.local/share/agent-desk/logs/service.out.log` and `service.err.log` (under `XDG_DATA_HOME` when set), created `0600` in a `0700` folder. They hold fixed messages, never a path or a command; the error log is cut to its last 256 KiB at each start once it passes 1 MiB, and each run stops writing after 1 MiB.
+- **`agent-desk service status`** shows whether the service is installed and loaded, its pid and last exit status, the virtual display address, the pad permission, a daemon started in a terminal that holds the socket instead, a warning when this terminal and the service would use different folders (and so would not see each other), and the last lines of the error log. **`restart`** restarts it, for instance after granting the permission.
+- **macOS notices.** The first install shows a Background Items notification. The switch under System Settings > General > Login Items turns the service off; `service install` turns it back on.
+- **`agent-desk service uninstall`** stops the service and removes the plist, only if agent-desk wrote it. The logs and the decision log stay.
 
 ## Setup
 
