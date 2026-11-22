@@ -95,8 +95,12 @@ def test_an_invalid_value_refuses_with_its_name(name: str, value: str) -> None:
 
 @pytest.mark.parametrize(
     ("name", "value"),
-    [("AGENT_DESK_WEB_PORT", "1024"), ("AGENT_DESK_WEB_PORT", "65535"),
-     ("AGENT_DESK_PERMISSION_WAIT", "0.5"), ("XDG_DATA_HOME", "/Volumes/Data Disk/xdg")],
+    [
+        ("AGENT_DESK_WEB_PORT", "1024"),
+        ("AGENT_DESK_WEB_PORT", "65535"),
+        ("AGENT_DESK_PERMISSION_WAIT", "0.5"),
+        ("XDG_DATA_HOME", "/Volumes/Data Disk/xdg"),
+    ],
 )
 def test_edge_values_that_are_valid_are_carried(name: str, value: str) -> None:
     assert service_env({"HOME": HOME, name: value}, "en")[name] == value

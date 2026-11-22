@@ -130,6 +130,8 @@ def test_a_missing_label_and_a_prefix_label_are_not_ours() -> None:
     assert parse_list("") is None
 
 
-@pytest.mark.parametrize("row", [f"abc\t0\t{LABEL}", f"1\tx\t{LABEL}", f"1 0 {LABEL}", f"1\t٣\t{LABEL}"])
+@pytest.mark.parametrize(
+    "row", [f"abc\t0\t{LABEL}", f"1\tx\t{LABEL}", f"1 0 {LABEL}", f"1\t٣\t{LABEL}"]
+)
 def test_garbage_is_unknown(row: str) -> None:
     assert parse_list(HEADER + row + "\n") is None

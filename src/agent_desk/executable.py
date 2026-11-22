@@ -80,7 +80,7 @@ def check_not_replaceable(path: Path, *, uid: int | None = None) -> None:
 
 def interpreter_of(script: Path, argv0: str) -> Path | None:
     """The interpreter that runs `script`: the absolute path on its `#!` line when that line is a
-    plain path to an existing file, else this process's interpreter when `script` is what
+    plain path to an existing Python, else this process's interpreter when `script` is what
     launched it (a `/bin/sh` launcher), else None.
 
     Under launchd the process image is the interpreter, so the Input Monitoring grant and the
@@ -98,7 +98,7 @@ def interpreter_of(script: Path, argv0: str) -> Path | None:
             line = ""
         if line and " " not in line and "\t" not in line and os.path.isabs(line):
             candidate = Path(line)
-            if candidate.is_file():
+            if candidate.name.startswith("python") and candidate.is_file():
                 return candidate
     try:
         same = Path(argv0).is_file() and os.path.samefile(argv0, script)

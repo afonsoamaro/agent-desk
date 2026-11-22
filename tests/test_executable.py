@@ -50,6 +50,7 @@ def test_a_shebang_with_spaces_around_is_still_plain(tmp_path: Path) -> None:
         b"#!/no/such/interpreter",
         b"# not a shebang",
         b"#!/bin/sh\t-e",
+        b"#!/bin/sh",
         b"#!\xff\xfe",
     ],
 )
