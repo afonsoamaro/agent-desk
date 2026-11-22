@@ -3,8 +3,8 @@
 Pure functions, no I/O and no logging: payloads are untrusted and can carry secrets, so
 nothing here ever echoes their content (`Ignored.reason` is always a fixed token): one of
 `unknown_event`, `too_large`, `not_json`, `not_an_object`, `event_mismatch`,
-`unsupported_notification`, `too_deep`, `internal_error`, `missing_field:<name>` or
-`bad_type:<name>`.
+`unsupported_notification`, `too_deep`, `internal_error`, `missing_field:<name>`,
+`bad_type:<name>` or (status line) `no_rate_limits`.
 
 A permission request has no `tool_use_id`, so requests are keyed by session, tool name and a
 hash of the input. `PostToolUse` and `PermissionDenied` are keyed the same way. If a decision
@@ -12,13 +12,18 @@ rewrote the input (`updatedInput`, unused in v1) the keys would differ; the queu
 the request on `Stop` instead.
 """
 
+import hashlib
 import json
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from agent_desk.core.events import Decision, Event, Ignored, input_digest
+from agent_desk.core.quota import Window, reset_time, used_percent
 
 AGENT = "claude-code"
 MAX_RAW = 8 * 1024 * 1024
+MAX_STATUSLINE = 1024 * 1024
 
 DEFAULT_DENY_MESSAGE = "Denied from agent-desk."
 
@@ -180,3 +185,67 @@ def render_decision(decision: Decision) -> str:
     output = {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": body}}
     # ASCII-only on purpose: a stray surrogate in `message` cannot break the stdout write.
     return json.dumps(output, separators=(",", ":"))
+
+
+# --- status line ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class StatusReport:
+    """The usage limits one status line payload carries. A window is None when it is absent or
+    malformed (no data). `marker` is a one-way digest of the session id and the API time so far:
+    the same marker means no new response, so the daemon does not treat it as a new reading."""
+
+    session: Window | None
+    week: Window | None
+    marker: str | None
+
+
+def _window(limits: dict[str, object], name: str) -> Window | None:
+    value = limits.get(name)
+    if not isinstance(value, dict):
+        return None
+    used, resets = used_percent(value.get("used_percentage")), reset_time(value.get("resets_at"))
+    if used is None or resets is None:
+        return None
+    return Window(used, float(resets))
+
+
+def statusline_marker(data: Mapping[str, object]) -> str | None:
+    session = data.get("session_id")
+    cost = data.get("cost")
+    duration = cost.get("total_api_duration_ms") if isinstance(cost, dict) else None
+    if not isinstance(session, str) or not session:
+        return None
+    if isinstance(duration, bool) or not isinstance(duration, int | float):
+        return None
+    seed = f"{session}\0{duration}".encode("utf-8", "surrogatepass")
+    return hashlib.blake2b(seed, digest_size=8).hexdigest()
+
+
+def parse_statusline(raw: bytes) -> StatusReport | Ignored:
+    """The usage limits in one status line payload. Never raises.
+
+    `Ignored("no_rate_limits")` when the payload has none (no API response yet, or an account
+    without them): nothing is sent then, so an absent field never erases a good reading. Each
+    window is checked on its own: one malformed window is no data, the other is kept.
+    """
+    try:
+        if len(raw) > MAX_STATUSLINE:
+            return Ignored("too_large")
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return Ignored("not_json")
+        if not isinstance(data, dict):
+            return Ignored("not_an_object")
+        limits = data.get("rate_limits")
+        if not isinstance(limits, dict):
+            return Ignored("no_rate_limits")
+        return StatusReport(
+            _window(limits, "five_hour"), _window(limits, "seven_day"), statusline_marker(data)
+        )
+    except RecursionError:
+        return Ignored("too_deep")
+    except Exception:
+        return Ignored("internal_error")

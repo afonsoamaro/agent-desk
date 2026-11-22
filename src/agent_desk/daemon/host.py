@@ -26,6 +26,7 @@ rotation is never dropped. See docs/decisions/0002-quiet-after-screen-change.md.
 
 import asyncio
 import copy
+import datetime
 import hashlib
 import logging
 import time
@@ -51,6 +52,8 @@ from agent_desk.views.contract import (
     Step,
     ViewState,
 )
+from agent_desk.views.quota import Resets
+from agent_desk.views.quota_text import Quota
 from agent_desk.views.strip import Binding
 from agent_desk.views.system.frames import render_error
 
@@ -63,6 +66,8 @@ _UNSET = object()
 QUIET_AFTER_CHANGE = 0.300
 _GUARDED: frozenset[GenericInput] = frozenset({"key1", "key2", "key3", "knob_press"})
 Shown = tuple[str, tuple[Binding, ...]]  # (request id on screen, keys on the strip)
+NO_QUOTA = Quota(None, None)
+NO_RESETS: Resets = (None, None)
 
 
 class ViewHost:
@@ -76,9 +81,13 @@ class ViewHost:
         now_ns: Callable[[], int] = time.time_ns,
         mono: Callable[[], float] = time.monotonic,
         usage: Callable[[], UsageData | None] | None = None,
+        quota: Callable[[], Quota] | None = None,
+        quota_resets: Callable[[], Resets] | None = None,
     ) -> None:
         self._queue = queue
         self._usage = usage
+        self._quota = quota
+        self._quota_resets = quota_resets
         self._views = dict(views)
         self._order = list(views)  # the enabled views, in order
         self._disabled: dict[str, str] = {}  # name -> error id
@@ -301,7 +310,38 @@ class ViewHost:
         )
         snapshot = QueueSnapshot(requests, self._queue.index())
         usage = self._usage() if self._usage is not None else None
-        return ViewState(snapshot, self._theme, self._loc, monotonic=self._mono(), usage=usage)
+        return ViewState(
+            snapshot,
+            self._theme,
+            self._loc,
+            monotonic=self._mono(),
+            usage=usage,
+            quota=self.quota(),
+            quota_resets=self._resets(),
+        )
+
+    def _resets(self) -> Resets:
+        if self._quota_resets is None:
+            return NO_RESETS
+        try:
+            value = self._quota_resets()
+        except Exception:
+            return NO_RESETS
+        ok = isinstance(value, tuple) and len(value) == 2
+        if not ok or not all(v is None or isinstance(v, datetime.datetime) for v in value):
+            return NO_RESETS
+        return value
+
+    def quota(self) -> Quota:
+        """The quota every frame shows now, the same for the screens and the page. A source
+        that fails is no data."""
+        if self._quota is None:
+            return NO_QUOTA
+        try:
+            value = self._quota()
+        except Exception:
+            return NO_QUOTA
+        return value if isinstance(value, Quota) else NO_QUOTA
 
     def _apply_focus(self, state: ViewState) -> None:
         focus = None
@@ -327,6 +367,10 @@ class ViewHost:
                 self._active = self._order[0] if self._order else None
 
     def _frame_key(self, state: ViewState) -> Hashable:
+        # The quota is on every frame: a change redraws whatever is on screen.
+        return (self._view_key(state), state.quota)
+
+    def _view_key(self, state: ViewState) -> Hashable:
         while True:
             if self._error is not None:
                 return ("error", self._error[1])
@@ -402,7 +446,7 @@ class ViewHost:
         while True:
             if self._error is not None:
                 failed, error_id = self._error
-                return render_error(size, self._theme, self._loc, failed, error_id)
+                return render_error(size, self._theme, self._loc, failed, error_id, state.quota)
             name = self._active
             if name is None:
                 return Image.new("RGB", size, self._theme.palette.background)

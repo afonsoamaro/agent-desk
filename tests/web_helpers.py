@@ -11,6 +11,7 @@ from agent_desk.displays.virtual.display import VirtualDisplay
 from agent_desk.displays.virtual.server import VirtualDisplayServer
 from agent_desk.views.approval.render import approval_bindings
 from agent_desk.views.contract import Bindings
+from agent_desk.views.quota_text import Quota
 
 TOKEN = "T" * 43
 
@@ -20,6 +21,7 @@ class FakeConsole:
 
     def __init__(self, bindings: Bindings | None = None) -> None:
         self.events: list[InputEvent] = []
+        self.quota_value = Quota(None, None)
         self.current: Bindings | None = (
             bindings
             if bindings is not None
@@ -31,6 +33,9 @@ class FakeConsole:
 
     def bindings(self) -> Bindings | None:
         return self.current
+
+    def quota(self) -> Quota:
+        return self.quota_value
 
 
 class FakeHost:

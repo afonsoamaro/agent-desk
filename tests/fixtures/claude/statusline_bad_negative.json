@@ -1,0 +1,35 @@
+{
+  "hook_event_name": "Status",
+  "session_id": "fixture-session-7f3a",
+  "transcript_path": "/home/fixture-user/.claude/projects/fixture-project/fixture-session-7f3a.jsonl",
+  "cwd": "/home/fixture-user/fixture-project",
+  "model": {
+    "id": "fixture-model-id",
+    "display_name": "Fixture Model"
+  },
+  "workspace": {
+    "current_dir": "/home/fixture-user/fixture-project",
+    "project_dir": "/home/fixture-user/fixture-project"
+  },
+  "version": "2.1.329",
+  "output_style": {
+    "name": "default"
+  },
+  "cost": {
+    "total_cost_usd": 0.4321,
+    "total_duration_ms": 45000,
+    "total_api_duration_ms": 2300,
+    "total_lines_added": 156,
+    "total_lines_removed": 23
+  },
+  "rate_limits": {
+    "five_hour": {
+      "used_percentage": -1,
+      "resets_at": 1900000000
+    },
+    "seven_day": {
+      "used_percentage": 87.9,
+      "resets_at": 1900400000
+    }
+  }
+}

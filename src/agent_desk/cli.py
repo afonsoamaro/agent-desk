@@ -1,7 +1,8 @@
 """The `agent-desk` command line. Every string comes from the message catalogs.
 
-Imports are lazy on purpose: `agent-desk hook` runs on every Claude Code hook and must start
-fast, so it is dispatched before the parser, the registry or the catalogs are loaded.
+Imports are lazy on purpose: `agent-desk hook` runs on every Claude Code hook and
+`agent-desk statusline` after every assistant message, and both must start fast, so they are
+dispatched before the parser, the registry or the catalogs are loaded.
 """
 
 import sys
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 COMMANDS = (
     "run",
     "hook",
+    "statusline",
     "devices",
     "setup",
     "open",
@@ -52,6 +54,8 @@ def build_parser(loc: str | None = None) -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=tr(f"cli.cmd.{name}.help"))
         if name == "hook":
             p.add_argument("event", help=tr("cli.arg.event"))
+        elif name == "statusline":
+            p.add_argument("--pass", action="store_true", dest="pass_", help=tr("cli.arg.pass"))
         elif name == "remap":
             p.add_argument("--factory", action="store_true", help=tr("cli.arg.factory"))
             p.add_argument("--dry-run", action="store_true", help=tr("cli.arg.remap_dry_run"))
@@ -297,11 +301,28 @@ def _hook(event_name: str) -> int:
     )
 
 
+def _statusline(args: Sequence[str]) -> int:
+    import os
+
+    from agent_desk.i18n import resolve_locale
+    from agent_desk.statusline import run_statusline
+
+    return run_statusline(
+        args,
+        stdin=sys.stdin.buffer,
+        stdout=sys.stdout.buffer,
+        env=os.environ,
+        loc=resolve_locale(),
+    )
+
+
 def main(argv: Sequence[str] | None = None, *, eps: Iterable[EntryPoint] | None = None) -> int:
     """Run the CLI. `eps` replaces the installed entry points of every group (used by tests)."""
     args_list = sys.argv[1:] if argv is None else list(argv)
     if len(args_list) == 2 and args_list[0] == "hook":
         return _hook(args_list[1])
+    if args_list[:1] == ["statusline"] and args_list[1:] in ([], ["--pass"]):
+        return _statusline(args_list[1:])
 
     from agent_desk.i18n import resolve_locale, t
 

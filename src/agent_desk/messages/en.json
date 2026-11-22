@@ -301,5 +301,21 @@
   "config.error.rate": "{path}: '{name}' must be a number of US dollars per million tokens, from 0 to 10000.",
   "usage.loading": "Reading sessions…",
   "usage.unavailable": "No session transcripts found",
-  "usage.empty.week": "No sessions this week"
+  "usage.empty.week": "No sessions this week",
+  "cli.cmd.statusline.help": "status line for Claude Code: reports the usage limits to the daemon",
+  "cli.arg.pass": "copy the input to the output, for another status line command",
+  "quota.sr.session": "Session window: {percent} used.",
+  "quota.sr.session.none": "Session window: no data.",
+  "quota.sr.week": "Weekly quota: {percent} used.",
+  "quota.sr.week.none": "Weekly quota: no data.",
+  "config.error.quota_provider": "{path}: '{name}' must be statusline, none, or the name of an installed provider.",
+  "config.error.stale": "{path}: '{name}' must be a whole number of seconds from 60 to 86400.",
+  "quota.resets": "resets {when}",
+  "quota.day.mon": "Mon",
+  "quota.day.tue": "Tue",
+  "quota.day.wed": "Wed",
+  "quota.day.thu": "Thu",
+  "quota.day.fri": "Fri",
+  "quota.day.sat": "Sat",
+  "quota.day.sun": "Sun"
 }

@@ -15,11 +15,11 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out.strip() == f"agent-desk {__version__}"
 
 
-def test_help_lists_all_ten_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
+def test_help_lists_all_eleven_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         main(["--help"])
     out = capsys.readouterr().out
-    assert len(COMMANDS) == 10
+    assert len(COMMANDS) == 11
     for name in COMMANDS:
         assert name in out
 

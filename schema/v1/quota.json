@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/afonsoamaro/agent-desk/schema/v1/quota.json",
+  "title": "agent-desk quota report (v1)",
+  "description": "One status line report: how much of the session window and of the weekly quota is used. Sent by `agent-desk statusline` to the daemon as `{\"v\": 1, \"quota\": <this object>}`. No reply is sent.",
+  "type": "object",
+  "properties": {
+    "session": {
+      "description": "The rolling five-hour window, or null for no data.",
+      "oneOf": [
+        { "$ref": "#/$defs/window" },
+        { "type": "null" }
+      ]
+    },
+    "week": {
+      "description": "The seven-day window, or null for no data.",
+      "oneOf": [
+        { "$ref": "#/$defs/window" },
+        { "type": "null" }
+      ]
+    },
+    "marker": {
+      "description": "A digest of the session id and the API time so far (16 lowercase hex characters), or null. The same marker means no new response.",
+      "oneOf": [
+        { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        { "type": "null" }
+      ]
+    }
+  },
+  "required": ["session", "week", "marker"],
+  "additionalProperties": false,
+  "$defs": {
+    "window": {
+      "type": "object",
+      "properties": {
+        "used": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Percent of the window already used."
+        },
+        "resets_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1099511627776,
+          "description": "When the window resets, in Unix epoch seconds."
+        }
+      },
+      "required": ["used", "resets_at"],
+      "additionalProperties": false
+    }
+  }
+}

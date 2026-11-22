@@ -10,6 +10,7 @@
   const image = document.querySelector("img.frame");
   const figure = document.querySelector(".screen");
   const knobLabel = document.querySelector(".knob-label");
+  const quotaText = document.querySelector(".quota-text");
   const buttons = [...document.querySelectorAll("button[data-input]")];
   const keyButtons = ["key1", "key2", "key3"].map((name) =>
     document.querySelector('button[data-input="' + name + '"]'),
@@ -54,6 +55,9 @@
       button.dataset.unused = slot.used ? "false" : "true";
     });
     knobLabel.textContent = String(state.knob);
+    // only when it differs: a screen reader hears each change once, not every new frame
+    const quota = String(state.quota);
+    if (quotaText.textContent !== quota) quotaText.textContent = quota;
     render();
   }
 

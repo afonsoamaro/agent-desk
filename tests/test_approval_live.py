@@ -4,6 +4,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from agent_desk.core.inputs import GenericInput
+from agent_desk.daemon.host import NO_QUOTA
 from agent_desk.theme import get_theme
 from agent_desk.views.approval.content import build_model, format_suggestion
 from agent_desk.views.approval.live import SCROLL_ROWS, ApprovalLiveView
@@ -62,6 +63,7 @@ def test_a_request_is_drawn_like_the_prototype_frame() -> None:
         "landscape",
         THEME,
         "en",
+        NO_QUOTA,
     )
     assert ApprovalLiveView().render(SIZE, _state(request)).tobytes() == expected.tobytes()
 
@@ -71,7 +73,7 @@ def test_no_request_draws_the_empty_frame_at_any_size() -> None:
     for orientation, size in SIZES.items():
         assert (
             view.render(size, _state()).tobytes()
-            == render(None, orientation, THEME, "en").tobytes()
+            == render(None, orientation, THEME, "en", NO_QUOTA).tobytes()
         )
 
 
@@ -84,13 +86,17 @@ def test_the_session_label_is_the_folder_name() -> None:
     assert (
         view.render(SIZE, _state(deep)).tobytes()
         == render(
-            build_model(1, 1, "billing-api", 1, "Bash", {"command": "ls"}), "landscape", THEME, "en"
+            build_model(1, 1, "billing-api", 1, "Bash", {"command": "ls"}),
+            "landscape",
+            THEME,
+            "en",
+            NO_QUOTA,
         ).tobytes()
     )
     assert (
         view.render(SIZE, _state(root)).tobytes()
         == render(
-            build_model(1, 1, "/", 1, "Bash", {"command": "ls"}), "landscape", THEME, "en"
+            build_model(1, 1, "/", 1, "Bash", {"command": "ls"}), "landscape", THEME, "en", NO_QUOTA
         ).tobytes()
     )
 
@@ -341,6 +347,7 @@ def test_the_confirmation_shows_the_rule_and_says_the_knob_cancels() -> None:
         "landscape",
         THEME,
         "en",
+        NO_QUOTA,
     )
     assert frame.tobytes() == expected.tobytes()
 

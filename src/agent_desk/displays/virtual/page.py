@@ -150,8 +150,12 @@ def render_page(
     frame: FrameRef,
     loc: str | None = None,
     live: bool = False,
+    quota_text: str = "",
 ) -> str:
     """One whole HTML document for the page in `state`, in the language of `loc`.
+
+    `quota_text` is the quota as a sentence for screen readers (the frame image already shows
+    it): a polite live region, visually hidden, that the script updates when the sentence changes.
 
     With `live` the page also loads its script and carries the three status strings as `data-`
     attributes, so the script holds no string of its own. The static preview has no script."""
@@ -200,6 +204,7 @@ def render_page(
         "</div>\n"
         f'<p class="hints"><span class="hints-label">{hints_label}</span> '
         f'<span class="hints-keys">{hints_keys}</span></p>\n'
+        f'<p class="quota-text" aria-live="polite">{_e(quota_text)}</p>\n'
         "</main>\n"
         "</body>\n"
         "</html>\n"
@@ -248,6 +253,7 @@ def render_css() -> str:
         f"  --font: {FONT_FAMILY};\n"
         "  --touch: 44px;\n  --key-height: 56px;\n  --dot: 10px;\n"
         "  --focus-width: 3px;\n  --focus-offset: 2px;\n  --disabled-opacity: 0.5;\n"
+        "  --hidden-size: 1px;\n"
         "  --page-max: 1100px;\n  --pad-min: 240px;\n"
         "  --screen-max-landscape: 960px;\n  --screen-max-portrait: 640px;\n"
     )
@@ -311,6 +317,21 @@ _RULES: tuple[Rule, ...] = (
     ),
     ('.status[data-state="disconnected"] .dot', ("background: var(--destructive)",)),
     (".reason", ("color: var(--warning)",)),
+    (
+        # read by screen readers, never shown: the frame image already carries the numbers
+        ".quota-text",
+        (
+            "position: absolute",
+            "width: var(--hidden-size)",
+            "height: var(--hidden-size)",
+            "margin: 0",
+            "padding: 0",
+            "overflow: hidden",
+            "clip-path: inset(50%)",
+            "white-space: nowrap",
+            "border: 0",
+        ),
+    ),
     (
         ".layout",
         ("display: grid", "grid-template-columns: minmax(0, 1fr)", "gap: var(--space-md)"),

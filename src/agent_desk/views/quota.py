@@ -11,11 +11,12 @@ Every view draws them through this module, in two forms:
 
 A value outside 0..100, or anything that is not an integer, is "no data" and draws `-` muted:
 a broken source never prints a number it did not mean. The state color always comes with the
-number, never alone. Where the numbers come from is FN-18's job; frames take them as an argument.
+number, never alone. The values and their texts live in `quota_text.py` (no Pillow); this module
+draws them. Frames take the numbers as an argument; the host passes them (FN-18).
 """
 
+import datetime
 import math
-from dataclasses import dataclass
 from typing import Literal
 
 from PIL import ImageDraw
@@ -23,42 +24,42 @@ from PIL import ImageDraw
 from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.fonts import font
-from agent_desk.views.numbers import format_percent
+from agent_desk.views.numbers import format_percent, format_time
+from agent_desk.views.quota_text import (
+    CRITICAL_AT,
+    WARN_AT,
+    Quota,
+    Segment,
+    State,
+    compact_text,
+    quota_sentence,
+    segments,
+    state,
+)
+from agent_desk.views.quota_text import value as _value
 
-WARN_AT = 60  # used from here on is a warning (owner's value at the PP-05 gate)
-CRITICAL_AT = 75  # used from here on is critical
-
-State = Literal["normal", "warning", "critical", "none"]
-Segment = tuple[str, State | Literal["label"]]
-
-
-@dataclass(frozen=True, slots=True)
-class Quota:
-    """Percent of the allowance used: the session window and the week. None is no data."""
-
-    session: int | None = None
-    week: int | None = None
-
-    @classmethod
-    def of(cls, session: object, week: object) -> Quota:
-        """A quota from untrusted values: anything but an integer in 0..100 becomes None."""
-        return cls(_percent(session), _percent(week))
-
-
-def _percent(value: object) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
-        return None
-    return value
-
-
-def state(percent: int | None) -> State:
-    if percent is None:
-        return "none"
-    if percent >= CRITICAL_AT:
-        return "critical"
-    if percent >= WARN_AT:
-        return "warning"
-    return "normal"
+__all__ = [
+    "CRITICAL_AT",
+    "Resets",
+    "MOCK",
+    "MOCK_STATES",
+    "WARN_AT",
+    "Quota",
+    "Segment",
+    "State",
+    "block_height",
+    "color",
+    "compact_text",
+    "compact_width",
+    "draw_block",
+    "draw_compact",
+    "quota_sentence",
+    "reset_text",
+    "row_height",
+    "segments",
+    "slot",
+    "state",
+]
 
 
 def color(theme: Theme, of: State | Literal["label"]) -> str:
@@ -70,25 +71,6 @@ def color(theme: Theme, of: State | Literal["label"]) -> str:
         "none": palette.muted_foreground,
         "label": palette.muted_foreground,
     }[of]
-
-
-def _value(percent: int | None, loc: str | None) -> Segment:
-    text = t("quota.none", loc) if percent is None else format_percent(percent, loc)
-    return text, state(percent)
-
-
-def segments(quota: Quota, loc: str | None, *, labeled: bool) -> list[Segment]:
-    """The compact text as colored pieces: labels and separators muted, each value by state."""
-    session, week = _value(quota.session, loc), _value(quota.week, loc)
-    if not labeled:
-        return [session, (" / ", "label"), week]
-    return [
-        (f"{t('quota.session', loc)} ", "label"),
-        session,
-        (" · ", "label"),
-        (f"{t('quota.week', loc)} ", "label"),
-        week,
-    ]
 
 
 def row_height(theme: Theme) -> int:
@@ -137,15 +119,40 @@ def draw_compact(
     return y0
 
 
-def block_height(theme: Theme) -> int:
-    return 2 * (theme.font_sizes.small + theme.material.spacing.sm)
+Resets = tuple[datetime.datetime | None, datetime.datetime | None]  # local times, session, week
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def block_height(theme: Theme, *, resets: bool = False) -> int:
+    rows = theme.font_sizes.small + theme.material.spacing.sm
+    if resets:
+        rows += theme.font_sizes.small + theme.material.spacing.xs
+    return 2 * rows
+
+
+def reset_text(moment: datetime.datetime, loc: str | None, *, with_day: bool) -> str:
+    """`resets 14:32` for the session window, `resets Fri 09:00` for the week."""
+    when = format_time(moment.time(), loc)
+    if with_day:
+        when = f"{t(f'quota.day.{_DAYS[moment.weekday()]}', loc)} {when}"
+    return t("quota.resets", loc, when=when)
 
 
 def draw_block(
-    draw: ImageDraw.ImageDraw, theme: Theme, width: int, y: int, quota: Quota, loc: str | None
+    draw: ImageDraw.ImageDraw,
+    theme: Theme,
+    width: int,
+    y: int,
+    quota: Quota,
+    loc: str | None,
+    resets: Resets | None = None,
 ) -> int:
     """The complete form: one labeled bar per window, the percent on the right. Returns the y
-    under the block."""
+    under the block.
+
+    With `resets` (the live view; the owner's choice at the FN-18 gate), each bar has a line
+    under it saying when the window resets. The line's room is kept even when a time is not
+    known, so the rows below never move."""
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     face = font("regular", fonts.small)
     rows = ((t("quota.session", loc), quota.session), (t("quota.week", loc), quota.week))
@@ -154,7 +161,8 @@ def draw_block(
     value_w = max(face.getlength(format_percent(100, loc)), face.getlength(t("quota.none", loc)))
     bar_left, bar_right = left + label_w + space.sm, right - value_w - space.sm
     inset = (fonts.small - fonts.small // 2) // 2
-    for label, percent in rows:
+    whens = (None, None) if resets is None else resets
+    for (label, percent), when, with_day in zip(rows, whens, (False, True), strict=True):
         text, of = _value(percent, loc)
         draw.text((left, y), label, font=face, fill=palette.muted_foreground)
         track = (
@@ -171,6 +179,11 @@ def draw_block(
                     (track[0], track[1], track[0] + span - 1, track[3]), fill=color(theme, of)
                 )
         draw.text((right - face.getlength(text), y), text, font=face, fill=color(theme, of))
+        if resets is not None:
+            y += fonts.small + space.xs
+            if when is not None:
+                line = reset_text(when, loc, with_day=with_day)
+                draw.text((track[0], y), line, font=face, fill=palette.muted_foreground)
         y += fonts.small + space.sm
     return y
 
