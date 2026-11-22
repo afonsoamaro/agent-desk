@@ -209,5 +209,13 @@ Catalog keys (English given; pt-BR and es written with correct accents): `cli.ar
 - Deleting the logs or the data directory on uninstall; switching the Login Items toggle.
 - Installing the tool itself (`uv tool install`), and any change to `install-hooks` beyond moving the shared executable rule.
 
+## Facts confirmed
+Step 1 probe, 2026-11-22, macOS 27.2, run twice from a plist in the scratchpad (`launchctl bootstrap gui/501`), booted out after; `launchctl list | grep -c local.agent-desk` printed 0 at the end.
+- Environment: launchd gives the agent `HOME`, `PATH`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `LC_CTYPE`, `SSH_AUTH_SOCK`, `XPC_FLAGS`, `XPC_SERVICE_NAME`, `OSLogRateLimit` and `__CF_USER_TEXT_ENCODING` (names only recorded). Working directory `/`, parent pid 1.
+- Process image: `proc_pidpath` and `sys.executable` are both the uv interpreter's real Mach-O path, so the Input Monitoring grant belongs to that binary, as planned.
+- Logs: fds 1 and 2 are regular files opened with `O_APPEND`. **`Umask: 63` did not apply to them**: launchd created `out.log` and `err.log` as `0644`, and with the logs directory missing it created the directory as `0744`. Install therefore creates `<data dir>/logs` as `0700` and both log files as `0600` itself before `bootstrap` (an existing log that is not a regular file owned by the user is still refused). `Umask` stays in the plist for the files the daemon creates.
+- `launchctl`: `bootstrap` of a loaded label returned 5 (`Input/output error`); after the job exited, `list` kept the row as `-\t0\tlocal.agent-desk.probe` (loaded, no pid, last status 0); `bootout` returned 0, and again on the gone label returned 3 (`No such process`).
+- Input Monitoring: `IOHIDCheckAccess(1)` was 2 (unknown) before; `IOHIDRequestAccess(1)` returned false at once and the check then read 1 (denied); on the second run it was 1 before and after. The owner found a `python3.14` entry, switched off, in the Input Monitoring list (whether a prompt showed was not seen). The request registers the binary, so the `request_access` item is kept: the user switches on the listed entry, or adds it with "+".
+
 ## Checkpoint
 - `Checkpoint: sim`, after step 4: the plist is the security contract of this issue (what runs at every login, with which environment, and when launchd restarts it). Show the owner the plist rendered for this machine, the environment names it carries and the probe findings from step 1; stop, run `check`, and ask before building the write and `launchctl` paths.
