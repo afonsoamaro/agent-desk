@@ -10,11 +10,17 @@ renamed folder on the way to it, would approve everything. A sticky directory ow
 
 import os
 import stat
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
 NAME = "agent-desk"
 _OTHERS = stat.S_IWGRP | stat.S_IWOTH
+_SHEBANG_LIMIT = 4096
+PATH_MAX = 4096  # PROC_PIDPATHINFO_MAXSIZE
+# Folders macOS guards with a privacy prompt: a launchd job run from one of them may not start.
+PRIVACY_FOLDERS = ("Desktop", "Documents", "Downloads")
+ICLOUD_DRIVE = ("Library", "Mobile Documents")
 
 
 class UnsafeExecutable(Exception):
@@ -70,3 +76,64 @@ def check_not_replaceable(path: Path, *, uid: int | None = None) -> None:
             sticky_root = above.st_mode & stat.S_ISVTX and above.st_uid == 0
             if above.st_mode & _OTHERS and not sticky_root:
                 raise UnsafeExecutable(directory, "parent_writable")
+
+
+def interpreter_of(script: Path, argv0: str) -> Path | None:
+    """The interpreter that runs `script`: the absolute path on its `#!` line when that line is a
+    plain path to an existing file, else this process's interpreter when `script` is what
+    launched it (a `/bin/sh` launcher), else None.
+
+    Under launchd the process image is the interpreter, so the Input Monitoring grant and the
+    "not replaceable" check belong to it, not to the script.
+    """
+    try:
+        with open(script, "rb") as f:
+            first = f.readline(_SHEBANG_LIMIT)
+    except OSError:
+        first = b""
+    if first.startswith(b"#!"):
+        try:
+            line = first[2:].decode("utf-8").strip()
+        except UnicodeDecodeError:
+            line = ""
+        if line and " " not in line and "\t" not in line and os.path.isabs(line):
+            candidate = Path(line)
+            if candidate.is_file():
+                return candidate
+    try:
+        same = Path(argv0).is_file() and os.path.samefile(argv0, script)
+    except OSError:
+        same = False
+    return Path(sys.executable) if same and sys.executable else None
+
+
+def process_image() -> Path:
+    """The binary this process runs as: what the system shows in its privacy lists.
+
+    On macOS that is `proc_pidpath` (the real Mach-O file, whatever symlink started it);
+    elsewhere the real path of the interpreter.
+    """
+    if sys.platform == "darwin":
+        import ctypes
+
+        libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
+        pidpath = libproc.proc_pidpath
+        pidpath.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+        pidpath.restype = ctypes.c_int
+        buf = ctypes.create_string_buffer(PATH_MAX)
+        if pidpath(os.getpid(), buf, PATH_MAX) > 0:
+            return Path(os.fsdecode(buf.value))
+    return Path(os.path.realpath(sys.executable))
+
+
+def privacy_folder(path: Path, home: Path) -> str | None:
+    """The protected folder `path` lives in (`Documents`, `iCloud Drive`, ...), or None."""
+    try:
+        parts = Path(os.path.abspath(path)).relative_to(Path(os.path.abspath(home))).parts
+    except ValueError:
+        return None
+    if len(parts) > 1 and parts[0] in PRIVACY_FOLDERS:
+        return parts[0]
+    if len(parts) > 2 and parts[:2] == ICLOUD_DRIVE:
+        return "iCloud Drive"
+    return None
