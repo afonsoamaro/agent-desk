@@ -8,10 +8,19 @@ from agent_desk.inputs.ch57x.driver import Access, Ch57xDriver, HidBackend, Inpu
 __all__ = ["Access", "Ch57xDriver", "HidBackend", "InputPermissionError", "create_driver"]
 
 
-def create_driver() -> InputDriver | None:
-    """The driver for this machine: the IOKit one on macOS, nothing elsewhere (yet)."""
+def create_driver(*, request_access: bool = False) -> InputDriver | None:
+    """The driver for this machine: the IOKit one on macOS, nothing elsewhere (yet).
+
+    `request_access` (the run-at-login service) asks for Input Monitoring once when the system
+    has not been asked yet; a terminal run does not, so its behavior is unchanged.
+    """
     if sys.platform != "darwin":
         return None
-    from agent_desk.inputs.ch57x.iokit import IOKitBackend, check_listen_access
+    from agent_desk.inputs.ch57x.iokit import (
+        IOKitBackend,
+        check_listen_access,
+        request_listen_access,
+    )
 
-    return Ch57xDriver(IOKitBackend(), check_listen_access)
+    request = request_listen_access if request_access else None
+    return Ch57xDriver(IOKitBackend(), check_listen_access, request_access=request)

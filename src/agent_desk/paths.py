@@ -25,6 +25,11 @@ def _home(env: Mapping[str, str]) -> Path:
     return Path(env["HOME"]) if env.get("HOME") else Path.home()
 
 
+def home_dir(env: Mapping[str, str] | None = None) -> Path:
+    """`HOME`, else the account's home directory."""
+    return _home(_environ(env))
+
+
 def config_dir(env: Mapping[str, str] | None = None) -> Path:
     e = _environ(env)
     base = Path(e["XDG_CONFIG_HOME"]) if e.get("XDG_CONFIG_HOME") else _home(e) / ".config"
@@ -51,6 +56,11 @@ def data_dir(env: Mapping[str, str] | None = None) -> Path:
     e = _environ(env)
     base = Path(e["XDG_DATA_HOME"]) if e.get("XDG_DATA_HOME") else _home(e) / ".local" / "share"
     return base / APP_NAME
+
+
+def log_dir(env: Mapping[str, str] | None = None) -> Path:
+    """Where the run-at-login service writes its two log files."""
+    return data_dir(env) / "logs"
 
 
 def runtime_dir(env: Mapping[str, str] | None = None, uid: int | None = None) -> Path:

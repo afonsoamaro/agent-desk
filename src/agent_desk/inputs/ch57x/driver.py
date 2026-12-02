@@ -36,14 +36,16 @@ class Access(enum.Enum):
 
 
 class InputPermissionError(Exception):
-    """The Input Monitoring permission is missing. `app` is what the user has to authorize."""
+    """The Input Monitoring permission is missing. `app` is what the user has to authorize;
+    `access` says whether the system refused it (`DENIED`) or was never asked (`UNKNOWN`)."""
 
-    def __init__(self, app: str) -> None:
+    def __init__(self, app: str, access: Access = Access.DENIED) -> None:
         super().__init__(app)
         self.app = app
+        self.access = access
 
-    def __reduce__(self) -> tuple[type[InputPermissionError], tuple[str]]:
-        return (type(self), (self.app,))
+    def __reduce__(self) -> tuple[type[InputPermissionError], tuple[str, Access]]:
+        return (type(self), (self.app, self.access))
 
 
 def permission_app(env: Mapping[str, str] | None = None) -> str:
@@ -94,9 +96,11 @@ class Ch57xDriver:
         backend: HidBackend,
         check_access: Callable[[], Access],
         env: Mapping[str, str] | None = None,
+        request_access: Callable[[], bool] | None = None,
     ) -> None:
         self._backend = backend
         self._check_access = check_access
+        self._request_access = request_access
         self._env = env
         self._debounce = Debouncer()
         self._sink: InputSink | None = None
@@ -109,8 +113,14 @@ class Ch57xDriver:
     def start(self, sink: InputSink) -> None:
         if self._sink is not None:
             return
-        if self._check_access() is not Access.GRANTED:
-            raise InputPermissionError(permission_app(self._env))
+        access = self._check_access()
+        # Asking registers this binary in the Input Monitoring list, so the user can switch it on
+        # there (a LaunchAgent has no terminal that would hold the grant instead).
+        asking = access is Access.UNKNOWN and self._request_access is not None
+        if asking and self._request_access is not None and self._request_access():
+            access = Access.GRANTED
+        if access is not Access.GRANTED:
+            raise InputPermissionError(permission_app(self._env), access)
         self._loop = asyncio.get_running_loop()
         self._sink = sink
         self._debounce = Debouncer()

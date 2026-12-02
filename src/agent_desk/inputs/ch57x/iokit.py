@@ -45,6 +45,7 @@ def _sig(lib: ctypes.CDLL, name: str, restype: Any, *argtypes: Any) -> Any:
 
 
 _check_access = _sig(_iokit, "IOHIDCheckAccess", ctypes.c_int, ctypes.c_int)
+_request_access = _sig(_iokit, "IOHIDRequestAccess", ctypes.c_bool, ctypes.c_int)
 _mgr_create = _sig(_iokit, "IOHIDManagerCreate", _vp, _vp, ctypes.c_uint32)
 _mgr_matching = _sig(_iokit, "IOHIDManagerSetDeviceMatching", None, _vp, _vp)
 _mgr_on_value = _sig(_iokit, "IOHIDManagerRegisterInputValueCallback", None, _vp, _value_cb, _vp)
@@ -102,6 +103,12 @@ def _seconds_per_tick() -> float:
 def check_listen_access() -> Access:
     """Whether this process may read input devices (the Input Monitoring permission)."""
     return {0: Access.GRANTED, 1: Access.DENIED}.get(_check_access(LISTEN_EVENT), Access.UNKNOWN)
+
+
+def request_listen_access() -> bool:
+    """Ask the system for Input Monitoring once. True only when it was granted; either way the
+    binary is now listed under Privacy & Security > Input Monitoring."""
+    return bool(_request_access(LISTEN_EVENT))
 
 
 def _matching() -> int:
