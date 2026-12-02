@@ -217,5 +217,23 @@ Step 1 probe, 2026-11-22, macOS 27.2, run twice from a plist in the scratchpad (
 - `launchctl`: `bootstrap` of a loaded label returned 5 (`Input/output error`); after the job exited, `list` kept the row as `-\t0\tlocal.agent-desk.probe` (loaded, no pid, last status 0); `bootout` returned 0, and again on the gone label returned 3 (`No such process`).
 - Input Monitoring: `IOHIDCheckAccess(1)` was 2 (unknown) before; `IOHIDRequestAccess(1)` returned false at once and the check then read 1 (denied); on the second run it was 1 before and after. The owner found a `python3.14` entry, switched off, in the Input Monitoring list (whether a prompt showed was not seen). The request registers the binary, so the `request_access` item is kept: the user switches on the listed entry, or adds it with "+".
 
+## Execution notes
+- **Deviations from the plan.**
+  - FN-11 had already created `executable.py` and `safe_text.visible`, so step 2 added `interpreter_of`, `process_image` and `privacy_folder` to `executable.py` and left `views/text.py` alone: its caret notation is for the LCD font, `visible` escapes for the terminal, and folding them would change what one of them shows. `installed_command` keeps FN-11's `None` instead of raising `ExecutableNotFound`.
+  - `interpreter_of` trusts the `#!` line only when the binary's name starts with `python`: a `/bin/sh` launcher has a plain, existing path on its first line too, and the plan's rule returned the shell (caught by the tests at the checkpoint).
+  - Install creates `<data dir>/logs` `0700` and both log files `0600` itself, and closes an existing logs folder to `0700`: the probe showed launchd ignores `Umask` for them (see Facts confirmed).
+  - `trim_log_fd(fd, path)` takes the log's path: launchd opens fds 1 and 2 write-only, so `pread` on them fails; the tail is read through the path, only when it is the same inode as the fd.
+  - The flows live in `service/manager.py` (`LaunchAgentManager`, `Context`) and `service/launchd.py` keeps the pure half (`render_plist`, `is_ours`, `parse_list`, the runner), so neither passes about 200 lines with two jobs; the pure tests are in `tests/test_service_plist.py`, the flow tests in `tests/test_service_launchd.py`.
+  - Catalog: the unsafe-executable lines reuse FN-11's `hooks.error.exe.*` (same rule, same refusal) instead of a new `service.unsafeExecutable`; added `service.badEnv`, `service.notReported`, `service.reason.*`, `service.state.*`, `service.loaded`, `service.notLoaded`, `service.dryRunEnv`, `service.dryRunCommands`, and `service.web.port_unavailable` / `service.web.session_failed` in place of one `service.web.off`.
+- **Mutation pass:** 15 of 15 killed (the `is_ours` program and args checks, the foreign refusal, the symlink refusal, the interpreter check, the environment allowlist, `SuccessfulExit: false`, exit 0 on another daemon, the 10 s hold, the log trim, the handler cap, `O_NOFOLLOW` in the status reader, the teardown wait before `bootstrap`, `Umask`, the log file mode).
+- **Dry run:** `HOME=$(mktemp -d) .venv/bin/agent-desk service install --dry-run` leaves 0 files; through `uv run` the temporary home gets 6, all `uv`'s own cache (`.cache/uv`).
+- **Manual check (step 9), 2026-11-23 to 2026-12-02**, from the checkout (`.venv/bin/agent-desk`, the uv CPython 3.14.7):
+  - `service install` wrote the plist `0644`, the logs folder `0700` and the logs `0600`, loaded it, and reported pid, the virtual display address and the missing permission with the interpreter's exact path; the error log held only the two fixed lines.
+  - The Mac restarted on 2026-11-30 and launchd started the service at login with a new pid, without a terminal; `status` reported it.
+  - After the owner switched on `python3.14` under Input Monitoring, `service restart` and `status` showed the permission granted.
+  - A `PermissionRequest` hook (`tests/fixtures/claude/permission_request_bash.payload.json`) sent to the service waited until the owner pressed key 1 on the pad with the page open, and printed `{"behavior":"allow"}` with exit 0.
+  - `service uninstall` removed the plist, left no loaded label and kept the logs; the owner chose to install it again, and it came back with the permission still granted.
+  - Not done: the press-to-page latency was not measured, so `ProcessType` stays unset.
+
 ## Checkpoint
 - `Checkpoint: sim`, after step 4: the plist is the security contract of this issue (what runs at every login, with which environment, and when launchd restarts it). Show the owner the plist rendered for this machine, the environment names it carries and the probe findings from step 1; stop, run `check`, and ask before building the write and `launchctl` paths.
