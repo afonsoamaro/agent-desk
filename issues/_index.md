@@ -38,7 +38,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-12 | "Always allow" with two-step confirmation (security) | done | FN-06, FN-17 |
 | FN-13 | Usage view from local transcripts | done | FN-06, PP-02, FN-08 |
 | FN-14 | Turing 3.5" display driver (experimental on macOS) | planned | FN-06, FN-08, FN-10 |
-| FN-15 | `service`: run at login on macOS | planned | FN-04, FN-02 |
+| FN-15 | `service`: run at login on macOS | done | FN-04, FN-02 |
 | FN-16 | Decision sources plugin API (security, checkpoint) | planned | FN-05, FN-08 |
 | FN-17 | A held key must not answer the next request (security) | done | FN-06, FN-02 |
 | FN-18 | Quota percentages: source and live indicator (discovery first) | done | PP-05, FN-06, FN-08, FN-13 |

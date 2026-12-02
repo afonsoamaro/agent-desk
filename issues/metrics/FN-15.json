@@ -1,0 +1,35 @@
+{
+  "issue": "FN-15",
+  "verdict": "approved",
+  "score": 93,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 24,
+    "tests": 18,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 3
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 32.29,
+    "verification_usd": 2.1,
+    "total_usd": 34.4
+  },
+  "time": {
+    "wall_clock_min": 13724,
+    "active_min": 93
+  },
+  "interactions": {
+    "user_messages": 3
+  },
+  "notes": "Probe under launchd first (launchd ignores Umask for the logs and creates a missing log folder 0744; IOHIDRequestAccess from an agent registers the interpreter in Input Monitoring). Checkpoint after the plist with the owner. Mutation pass 15/15. Manual check passed: restart at login after a reboot, permission granted to the interpreter, a PermissionRequest hook answered by the pad key through the service, uninstall and reinstall; press-to-page latency not measured. The verifier's full run had one unrelated view-host failure at load about 370 (passes alone); a rerun of check at load 344 was green (2735 passed, 1 skipped). Checks run with LANG=en_US.UTF-8 (FN-19). Wall clock spans a 9-day pause waiting on the owner."
+}
