@@ -30,6 +30,7 @@ from agent_desk.core.events import Decision, Event, EventKind
 from agent_desk.core.inputs import GenericInput, InputDriver, InputEvent, InputSink
 from agent_desk.core.providers import DataProvider
 from agent_desk.core.quota import QuotaReading, check_quota, percents
+from agent_desk.core.sources import SourceLimits
 from agent_desk.core.usage import Rates, UsageData, check_usage
 from agent_desk.daemon.broker import Broker, Pending
 from agent_desk.daemon.decision_log import DecisionLog
@@ -37,6 +38,7 @@ from agent_desk.daemon.host import ViewHost
 from agent_desk.daemon.providers import NONE, ProviderPoller, resolve_provider
 from agent_desk.daemon.queue import ApprovalQueue
 from agent_desk.daemon.quota import QuotaInbox, quota_from_wire
+from agent_desk.daemon.source_hub import SourceHub, SourceSpec, StatusEvent
 from agent_desk.daemon.status import (
     DaemonStatus,
     InputState,
@@ -224,6 +226,8 @@ class Daemon:
         clock: Callable[[], float] = time.time,
         quota_interval: float = QUOTA_INTERVAL,
         mode: Mode = "foreground",
+        sources: Sequence[SourceSpec] = (),
+        source_limits: SourceLimits | None = None,
     ) -> None:
         e = os.environ if env is None else env
         self._runtime_dir = runtime_dir
@@ -234,6 +238,11 @@ class Daemon:
         self.broker.subscribe(self._record_decision_span)
         log = DecisionLog(paths.data_dir(e) if data_dir is None else data_dir)
         self.queue = ApprovalQueue(self.broker, log)
+        self._source_specs = tuple(sources)
+        # Always present, even with no source: a reload that names one is then told to restart.
+        self.sources = SourceHub(
+            self.queue, self._source_specs, limits=source_limits, on_status=self._source_status
+        )
         # No displays or inputs yet: the pad, the virtual display and the screen drivers attach
         # themselves to the host as they come.
         locale = resolve_locale(e)
@@ -389,8 +398,23 @@ class Daemon:
         self._start_usage()
         self._start_quota()
         self._write_status()
+        self._start_sources()
         if self._config_store is not None:
             self._config_task = asyncio.create_task(self._watch_config())
+
+    def _start_sources(self) -> None:
+        """Say what every enabled source may do, then start them in the background."""
+        for spec in self._source_specs:
+            key = "sources.enabled_decide" if spec.can_decide else "sources.enabled_observe"
+            print(t(key, self._locale, name=spec.name), file=sys.stderr)
+        self.sources.start()
+
+    def _source_status(self, name: str, event: StatusEvent, reason: str | None) -> None:
+        if event == "disabled":
+            why = t(f"sources.reason.{reason}", self._locale)
+            print(t("sources.disabled", self._locale, name=name, reason=why), file=sys.stderr)
+        elif event in ("rate_limited", "restart_to_enable"):
+            print(t(f"sources.{event}", self._locale, name=name), file=sys.stderr)
 
     def _poll_config(self, *, first: bool = False) -> None:
         store = self._config_store
@@ -405,6 +429,8 @@ class Daemon:
             self._apply_config(store.current)
             if not first:
                 _log.info("config reloaded")
+                sources = store.current.sources  # rights only ever go away on a reload
+                self.sources.apply(sources.decide, sources.observe)
 
     def _apply_config(self, config: Config) -> None:
         """What a reload changes today: the selected pad and the bindings. The other settings
@@ -500,6 +526,7 @@ class Daemon:
             self._wrote_status = False
         for driver in self._drivers:
             driver.stop()  # first: a key must not reach a host that is shutting down
+        await self.sources.stop()  # before the queue's shutdown: no answer lands after this
         if self._usage_poller is not None:
             await self._usage_poller.stop()
             self._usage_poller = None
