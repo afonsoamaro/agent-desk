@@ -58,6 +58,7 @@ class PluginRunner:
             target=self._run, name=f"agent-desk-plugin-{name}", daemon=True
         )
         self._busy_since: float | None = None
+        self._calls = 0  # numbers each call, so a late signal of an old one frees nothing
         self._started = False
 
     def _run(self) -> None:
@@ -78,8 +79,9 @@ class PluginRunner:
         """Seconds the current call has kept the plugin's thread, or 0 when idle."""
         return 0.0 if self._busy_since is None else self._clock() - self._busy_since
 
-    def _finished(self) -> None:
-        self._busy_since = None
+    def _finished(self, call: int) -> None:
+        if call == self._calls:
+            self._busy_since = None
 
     async def call[T](self, fn: Callable[[], Awaitable[T]], timeout: float) -> CallResult[T]:
         """Await `fn()` on the plugin's loop for at most `timeout`."""
@@ -102,6 +104,8 @@ class PluginRunner:
             return Busy()
         daemon_loop = asyncio.get_running_loop()
         self._busy_since = self._clock()
+        self._calls += 1
+        call = self._calls
 
         async def wrapper() -> T:
             try:
@@ -110,7 +114,7 @@ class PluginRunner:
                 raise _Escaped(type(error).__name__) from None
             finally:
                 with contextlib.suppress(RuntimeError):  # the daemon loop closed meanwhile
-                    daemon_loop.call_soon_threadsafe(self._finished)
+                    daemon_loop.call_soon_threadsafe(self._finished, call)
 
         coroutine = wrapper()
         try:
@@ -128,10 +132,18 @@ class PluginRunner:
             future.cancel()
             raise
         except _Escaped as error:
+            self._done(call)
             return Raised(str(error))
         except Exception as error:
+            self._done(call)
             return Raised(type(error).__name__)
+        self._done(call)
         return Ok(value)
+
+    def _done(self, call: int) -> None:
+        """The call finished on the plugin's side: free the runner now, not when the signal
+        sent from the plugin's thread arrives (it can come after the result does)."""
+        self._finished(call)
 
     def shutdown(self) -> None:
         """Stop the plugin's loop and wait for its thread at most `JOIN_SECONDS`. Never raises."""

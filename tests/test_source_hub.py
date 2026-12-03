@@ -717,3 +717,37 @@ def test_frozen_copies_deeply() -> None:
     assert isinstance(inner, Mapping)
     items = inner["b"]
     assert isinstance(items, tuple) and isinstance(items[1], Mapping) and items[1]["c"] == 2
+
+
+def test_answers_waiting_for_a_verdict_are_capped() -> None:
+    async def body() -> None:
+        good = GoodSource()
+        limits = dataclasses.replace(FAST, answers_in_flight=2, answer_burst=100, call_timeout=10.0)
+        async with harness([spec("good", good)], limits) as h:
+            h.add()
+            await shown(h, good, 1)
+            answers = [good.answer_later("f" * 32, "deny") for _ in range(5)]
+            time.sleep(0.5)  # hold the daemon loop: every answer is waiting for its verdict
+            results = sorted(await asyncio.gather(*answers))
+            assert results == ["rate_limited"] * 3 + ["unknown"] * 2
+
+    run(body)
+
+
+def test_too_many_refused_answers_disable_a_source_as_flood() -> None:
+    async def body() -> None:
+        good, other = GoodSource(), GoodSource()
+        limits = dataclasses.replace(FAST, refusal_limit=5, answer_burst=100, answer_rate=100.0)
+        async with harness([spec("good", good), spec("other", other)], limits) as h:
+            h.add()
+            await shown(h, good, 1)
+            for _ in range(5):
+                assert await good.answer_later("f" * 32, "deny") == "unknown"
+            assert h.hub.state("good") == "running"
+            assert await good.answer_later("f" * 32, "deny") == "unknown"
+            assert h.hub.state("good") == "disabled"
+            assert ("good", "disabled", "flood") in h.statuses
+            assert not any(event == "rate_limited" for _, event, _ in h.statuses)
+            assert h.hub.state("other") == "running"
+
+    run(body)

@@ -289,6 +289,7 @@ class SourceHub:
             lambda: source.spec.factory(settings), self.limits.start_timeout
         )
         if not isinstance(made, Ok):
+            _log.warning("decision source %s: factory %s", source.name, _what(made))
             self.disable(source, "start_timeout" if isinstance(made, TimedOut) else "start_failed")
             return
         if not all(inspect.iscoroutinefunction(getattr(made.value, m, None)) for m in METHODS):
@@ -302,6 +303,7 @@ class SourceHub:
         if source.state != "starting":
             return
         if not isinstance(started, Ok):
+            _log.warning("decision source %s: start %s", source.name, _what(started))
             self.disable(
                 source, "start_timeout" if isinstance(started, TimedOut) else "start_failed"
             )
@@ -537,4 +539,6 @@ class SourceHub:
 def _what(result: object) -> str:
     if isinstance(result, Raised):
         return f"raised {result.error}"
+    if isinstance(result, Busy):
+        return "found the thread busy"
     return "timed out"

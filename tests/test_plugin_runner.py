@@ -216,3 +216,37 @@ def test_cancelling_the_daemon_side_cancels_the_call(runner: PluginRunner) -> No
         assert seen == ["cancelled"]
 
     _run(body)
+
+
+def test_back_to_back_calls_never_find_the_runner_busy(runner: PluginRunner) -> None:
+    """The result can reach the daemon loop before the completion signal does."""
+
+    async def quick() -> int:
+        return 1
+
+    async def body() -> None:
+        for _ in range(500):
+            assert await runner.call(quick, 5.0) == Ok(1)
+            assert not runner.busy
+
+    _run(body)
+
+
+def test_a_late_signal_of_a_timed_out_call_does_not_free_the_next_one(runner: PluginRunner) -> None:
+    first = threading.Event()
+    second = threading.Event()
+
+    async def blocks_on(event: threading.Event) -> None:
+        event.wait(5.0)
+
+    async def body() -> None:
+        assert await runner.call(lambda: blocks_on(first), 0.05) == TimedOut()
+        first.set()
+        await _until_idle(runner)
+        assert await runner.call(lambda: blocks_on(second), 0.05) == TimedOut()
+        runner._finished(1)  # the first call's number: must not free the second
+        assert runner.busy
+        second.set()
+        await _until_idle(runner)
+
+    _run(body)
