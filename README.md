@@ -99,11 +99,30 @@ agent-desk uninstall-hooks
 
 Every way a permission request can end appends one line to `decisions-YYYY-MM.jsonl` in the data directory (`$XDG_DATA_HOME/agent-desk`, or `~/.local/share/agent-desk`). A new file starts each month (UTC); nothing is deleted. The directory is created with mode 0700 and the files with 0600.
 
-Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `decision` (`allow`, `always_allow`, `deny`, `pass`, or `null` when the terminal answered and the log cannot tell which), `by` (`console`, `source`, `terminal`, `system`), `reason`, `latency_ms` and `rule`. The `reason` is one of `decided`, `deferred`, `terminal`, `abandoned`, `stopped`, `timeout`, `shutdown`, `capacity`, and, for answers that arrived too late, for the wrong request or with a rule that was not suggested, `late`, `unknown_key`, `key_mismatch` and `rule_mismatch`.
+Each line has `ts`, `agent`, `session_id`, `cwd`, `tool_name`, `input_hash`, `decision` (`allow`, `always_allow`, `deny`, `pass`, or `null` when the terminal answered and the log cannot tell which), `by` (`console`, `source`, `terminal`, `system`), `source` (the decision source's name on a `by: "source"` line, `null` otherwise), `reason`, `latency_ms` and `rule`. The `reason` is one of `decided`, `deferred`, `terminal`, `abandoned`, `stopped`, `timeout`, `shutdown`, `capacity`, and, for answers that arrived too late, for the wrong request or with a rule that was not suggested, `late`, `unknown_key`, `key_mismatch` and `rule_mismatch`. A decision source's refused answers add `invalid_answer`, `not_ready`, `read_only` and `incomplete_detail`; the text of a deny message is never logged.
 
 `rule` is `null` except on an `always_allow` line, where it summarises the accepted rule: `type`, `behavior`, `destination`, `mode`, `tools` (the tool names), `directories` (a count) and `digest` (the same kind of hash as `input_hash`, of the whole rule, to find it in the settings file Claude Code wrote). It never holds the rule's content or a directory path: for a shell command, the rule Claude Code suggests can be the whole command.
 
 The raw tool input is never written: `input_hash` is the first 16 hex characters of the SHA-256 of the canonical input, useful to correlate repeated requests. It is not a secret (a short command can be recovered from it by brute force), which is why the file is private. A write failure is logged once and never changes a decision.
+
+## Decision sources
+
+A decision source is a plugin that is shown the requests waiting on the pad and may answer them: a chat bot, a phone app, another machine. The pad, the virtual display and the terminal prompt keep working; the first answer wins.
+
+A source runs only when `config.toml` names it. An installed source that is not named is never imported:
+
+```toml
+[sources]
+decide = ["file-drop"]   # sees every request and may approve or deny it
+observe = ["notifier"]   # sees every request, never answers
+
+[plugins.file-drop]
+dir = "/Users/you/.local/share/agent-desk-drop"
+```
+
+**A source under `decide` is a full approver**: its `allow` runs the command, and in Claude Code a hook's `allow` passes over `ask` rules. It sees every command and file content your agent asks about, and probably sends them to its own service. Enable one only if you trust its code and that service. `agent-desk run` prints one line per enabled source saying what it can do.
+
+A source sees what the approval card shows, never the session id, the full working directory or the suggested rules. It can answer only `allow` or `deny`, never "always allow", and never `allow` a request it could not be shown in full. A source that hangs, fails or floods is turned off until the daemon restarts, and it cannot delay the pad. Taking a source out of `[sources]` takes effect at once; adding one needs a restart. The contract, the limits and what is not protected are in [`docs/plugins.md`](docs/plugins.md), and `examples/file-drop-source/` is a complete source that answers from files.
 
 ## Virtual display
 

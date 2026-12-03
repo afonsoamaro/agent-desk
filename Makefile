@@ -11,7 +11,7 @@ lint:
 	uv run ruff format --check .
 
 typecheck:
-	uv run mypy --strict src tests
+	uv run mypy --strict src tests examples/file-drop-source/src
 
 test:
 	uv run pytest

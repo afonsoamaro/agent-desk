@@ -5,6 +5,7 @@ import json
 import time
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
+from importlib.metadata import EntryPoint
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ from agent_desk.core.inputs import InputEvent
 from agent_desk.core.sources import SourceLimits
 from agent_desk.daemon.host import QUIET_AFTER_CHANGE
 from agent_desk.daemon.server import Daemon
-from agent_desk.daemon.source_hub import SourceSpec
+from agent_desk.daemon.source_hub import SourceSpec, load_source_specs
 from agent_desk.daemon.transport import WIRE_VERSION, encode_line
 from agent_desk.i18n import t
 from tests.daemon_helpers import short_dir
@@ -232,3 +233,88 @@ def test_a_reload_moves_a_source_to_observe_and_a_removal_stops_it(
     assert t("sources.restart_to_enable", "en", name="other") in err
     removed = t("sources.reason.removed", "en")
     assert t("sources.disabled", "en", name="phone", reason=removed) in err
+
+
+# --- the example source, end to end -------------------------------------------------------------
+
+EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "file-drop-source" / "src"
+
+
+def test_the_example_source_answers_a_request_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(EXAMPLE))
+    entry = EntryPoint("file-drop", "agent_desk_file_drop:create_source", "agent_desk.sources")
+
+    async def body() -> None:
+        with short_dir() as base:
+            drop = base / "drop"
+            loaded = load_source_specs(
+                ["file-drop"], [], {"file-drop": {"dir": str(drop)}}, [entry]
+            )
+            assert loaded.problems == ()
+            daemon = _daemon(base, list(loaded.specs))
+            await daemon.start()
+            try:
+                reader, writer = await _ask(daemon)
+                await _until(lambda: list(drop.glob("*.request.json")), "a request file", 10.0)
+                (request_file,) = drop.glob("*.request.json")
+                assert request_file.stat().st_mode & 0o777 == 0o600
+                assert drop.stat().st_mode & 0o777 == 0o700
+                shown = json.loads(request_file.read_text())
+                assert shown["body"] == ["make deploy-1"] and shown["project"] == "billing-api"
+                assert "s1" not in json.dumps(shown) and "/work" not in json.dumps(shown)
+                ticket = shown["ticket"]
+                await _until(
+                    lambda: daemon.sources._sources["file-drop"].tickets[ticket].answerable,
+                    "answerable",
+                )
+                (drop / f"{ticket}.answer.json").write_text('{"behavior": "allow"}')
+                reply = json.loads(await asyncio.wait_for(reader.readline(), 10))
+                assert (reply["decision"]["behavior"], reply["decision"]["by"]) == (
+                    "allow",
+                    "source",
+                )
+                await _until(lambda: not request_file.exists(), "the request file removed")
+                writer.close()
+            finally:
+                await daemon.stop()
+            (line,) = _lines(base)
+            assert (line["source"], line["reason"], line["by"]) == (
+                "file-drop",
+                "decided",
+                "source",
+            )
+
+    _run(body)
+
+
+def test_the_example_refuses_a_folder_others_can_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(EXAMPLE))
+    entry = EntryPoint("file-drop", "agent_desk_file_drop:create_source", "agent_desk.sources")
+
+    async def body() -> None:
+        with short_dir() as base:
+            drop = base / "drop"
+            drop.mkdir(mode=0o700)
+            drop.chmod(0o777)
+            loaded = load_source_specs(
+                ["file-drop"], [], {"file-drop": {"dir": str(drop)}}, [entry]
+            )
+            daemon = _daemon(base, list(loaded.specs))
+            await daemon.start()
+            try:
+                await _until(
+                    lambda: daemon.sources.state("file-drop") == "disabled", "refused", 5.0
+                )
+            finally:
+                await daemon.stop()
+
+    _run(body)
+
+
+def test_the_example_needs_an_absolute_folder(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(EXAMPLE))
+    import agent_desk_file_drop
+
+    for bad in ({}, {"dir": "relative/drop"}, {"dir": 3}):
+        with pytest.raises(ValueError):
+            agent_desk_file_drop.create_source(bad)
