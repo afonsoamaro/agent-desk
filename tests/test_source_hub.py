@@ -648,13 +648,15 @@ def test_only_named_sources_are_imported() -> None:
         entry("good", "tests.plugins.sources:GoodSource"),
         entry("broken", "tests.plugins.broken:factory"),
     ]
-    specs = load_source_specs(["good"], [], {}, eps)
-    assert [(s.name, s.can_decide) for s in specs] == [("good", True)]
+    loaded = load_source_specs(["good"], [], {}, eps)
+    assert [(s.name, s.can_decide) for s in loaded.specs] == [("good", True)]
+    assert loaded.problems == ()
 
 
 def test_a_named_broken_source_is_skipped_with_a_log(caplog: pytest.LogCaptureFixture) -> None:
     eps = [entry("broken", "tests.plugins.broken:factory")]
-    assert load_source_specs(["broken"], [], {}, eps) == []
+    loaded = load_source_specs(["broken"], [], {}, eps)
+    assert loaded.specs == () and loaded.problems == (("broken", "failed"),)
     assert any("failed to load" in r.getMessage() for r in caplog.records)
 
 
@@ -663,21 +665,23 @@ def test_a_name_provided_twice_loads_neither(caplog: pytest.LogCaptureFixture) -
         entry("good", "tests.plugins.sources:GoodSource"),
         entry("good", "tests.plugins.sources:EagerSource"),
     ]
-    assert load_source_specs(["good"], [], {}, eps) == []
+    loaded = load_source_specs(["good"], [], {}, eps)
+    assert loaded.specs == () and loaded.problems == (("good", "ambiguous"),)
     assert any("provided twice" in r.getMessage() for r in caplog.records)
 
 
 def test_an_enabled_source_that_is_not_installed_is_a_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    assert load_source_specs(["absent"], ["missing"], {}, []) == []
+    loaded = load_source_specs(["absent"], ["missing"], {}, [])
+    assert loaded.problems == (("absent", "not_installed"), ("missing", "not_installed"))
     assert len([r for r in caplog.records if "not installed" in r.getMessage()]) == 2
 
 
 def test_observe_names_load_without_decide_rights_and_settings_arrive() -> None:
     eps = [entry("watch", "tests.plugins.sources:GoodSource")]
-    specs = load_source_specs([], ["watch"], {"watch": {"dir": "/tmp/x"}}, eps)
-    assert [(s.name, s.can_decide, dict(s.settings)) for s in specs] == [
+    loaded = load_source_specs([], ["watch"], {"watch": {"dir": "/tmp/x"}}, eps)
+    assert [(s.name, s.can_decide, dict(s.settings)) for s in loaded.specs] == [
         ("watch", False, {"dir": "/tmp/x"})
     ]
 

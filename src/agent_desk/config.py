@@ -29,6 +29,7 @@ import tomli_w
 
 from agent_desk.core.devices import Identity, Role
 from agent_desk.core.inputs import GenericInput
+from agent_desk.core.sources import NAME_PATTERN, SourceLimits
 from agent_desk.core.usage import Rates
 from agent_desk.i18n import LOCALES, t
 from agent_desk.safe_text import visible
@@ -40,7 +41,7 @@ MAX_LOCATION = 0xFFFFFFFF
 ROTATIONS = (0, 90, 180, 270)
 INPUTS: tuple[GenericInput, ...] = get_args(GenericInput)
 ROLES: tuple[Role, ...] = get_args(Role)
-_TOP = ("locale", "devices", "display", "bindings", "views", "usage", "quota", "plugins")
+_TOP = ("locale", "devices", "display", "bindings", "views", "usage", "quota", "sources", "plugins")
 _USAGE = ("provider", "refresh_seconds", "week_start", "transcripts_dir", "prices")
 _RATES = ("input", "output", "cache_read", "cache_write")
 _MODEL_KEY = re.compile(r"[a-z0-9][a-z0-9.\-]{0,127}")
@@ -48,6 +49,8 @@ _PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9_.\-]{0,63}")
 MAX_RATE = 10000
 REFRESH = (60, 3600)
 _QUOTA = ("provider", "stale_seconds")
+_SOURCES = ("decide", "observe")
+_SOURCE_NAME = re.compile(NAME_PATTERN)
 STALE = (60, 86400)
 WeekStart = Literal["monday", "sunday"]
 _DEVICE = ("id", "serial", "location")
@@ -115,6 +118,15 @@ class QuotaConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class SourcesConfig:
+    """`[sources]`: the decision sources to load. `decide` may see every request and answer it;
+    `observe` may see every request and never answer. Settings live in `[plugins.<name>]`."""
+
+    decide: tuple[str, ...] = ()
+    observe: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Config:
     locale: str | None = None
     devices: Mapping[Role, Identity] = field(default_factory=dict)
@@ -124,6 +136,7 @@ class Config:
     plugins: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     usage: UsageConfig = field(default_factory=UsageConfig)
     quota: QuotaConfig = field(default_factory=QuotaConfig)
+    sources: SourcesConfig = field(default_factory=SourcesConfig)
 
     def binding_map(self) -> dict[GenericInput, GenericInput]:
         """What each physical input acts as. Every input is present; validation made it a
@@ -278,6 +291,27 @@ def _quota(raw: object) -> QuotaConfig:
     return QuotaConfig(provider, stale)
 
 
+def _sources(raw: object) -> SourcesConfig:
+    table = _table(raw, "sources")
+    _only(table, _SOURCES, "sources.")
+    lists: dict[str, tuple[str, ...]] = {}
+    seen: set[str] = set()
+    for key in _SOURCES:
+        names = table.get(key, [])
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise ConfigError("type", key=f"sources.{key}", expected="names")
+        for name in names:
+            if not _SOURCE_NAME.fullmatch(name):
+                raise ConfigError("source_name", key=f"sources.{key}")
+            if name in seen:
+                raise ConfigError("source_twice", key=f"sources.{key}")
+            seen.add(name)
+        lists[key] = tuple(names)
+    if len(seen) > SourceLimits().max_sources:
+        raise ConfigError("too_many_sources", key="sources")
+    return SourcesConfig(lists["decide"], lists["observe"])
+
+
 def parse(text: str) -> Config:
     """A config from the text of the file. Raises `ConfigError` naming the key at fault."""
     try:
@@ -315,7 +349,8 @@ def parse(text: str) -> Config:
     plugins = _plugins(data["plugins"]) if "plugins" in data else {}
     usage = _usage(data["usage"]) if "usage" in data else UsageConfig()
     quota = _quota(data["quota"]) if "quota" in data else QuotaConfig()
-    return Config(locale, devices, rotation, bindings, views, plugins, usage, quota)
+    sources = _sources(data["sources"]) if "sources" in data else SourcesConfig()
+    return Config(locale, devices, rotation, bindings, views, plugins, usage, quota, sources)
 
 
 def unknown_views(config: Config, known: frozenset[str]) -> list[str]:
@@ -360,6 +395,11 @@ def dump(config: Config) -> bytes:
     }
     if quota:
         data["quota"] = quota
+    sources = {
+        key: list(getattr(config.sources, key)) for key in _SOURCES if getattr(config.sources, key)
+    }
+    if sources:
+        data["sources"] = sources
     if config.plugins:
         data["plugins"] = {name: dict(s) for name, s in config.plugins.items()}
     return tomli_w.dumps(data).encode("utf-8")

@@ -80,22 +80,32 @@ def frozen(value: object) -> object:
     return copy.deepcopy(value)
 
 
+@dataclass(frozen=True, slots=True)
+class LoadedSources:
+    specs: tuple[SourceSpec, ...]
+    problems: tuple[tuple[str, str], ...]  # (name, not_installed | ambiguous | failed)
+
+
 def load_source_specs(
     decide: Sequence[str],
     observe: Sequence[str],
     settings: Mapping[str, Mapping[str, object]],
     eps: Iterable[EntryPoint] | None = None,
-) -> list[SourceSpec]:
+) -> LoadedSources:
     """Import the sources the config names, and only those; see `registry.load_enabled`."""
     names = [*decide, *observe]
-    loaded = load_enabled(GROUP, names, eps)
+    problems: list[tuple[str, str]] = []
+    loaded = load_enabled(GROUP, names, eps, lambda n, c: problems.append((n, c)))
     specs: list[SourceSpec] = []
     for name in names:
         factory = loaded.get(name)
-        if factory is None or not callable(factory):
+        if factory is None:
+            continue
+        if not callable(factory):
+            problems.append((name, "failed"))
             continue
         specs.append(SourceSpec(name, factory, settings.get(name, {}), name in decide))
-    return specs
+    return LoadedSources(tuple(specs), tuple(problems))
 
 
 @dataclass(slots=True)

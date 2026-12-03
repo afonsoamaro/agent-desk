@@ -117,7 +117,7 @@ def test_every_section_is_read() -> None:
         ('[devices.pad]\nid = "1189:8890"\nport = "/dev/x"', "devices.pad.port"),
         ("[display]\nrotate = 90", "display.rotate"),
         ("[views]\nenable = []", "views.enable"),
-        ("[sources]\ndecide = []", "sources"),
+        ("[sources]\ndecide = []\nallow = []", "sources.allow"),
     ],
 )
 def test_an_unknown_key_is_an_error_naming_it(text: str, key: str) -> None:
@@ -521,3 +521,49 @@ def test_a_bad_quota_value_names_its_key(text: str, code: str, key: str) -> None
 def test_every_new_error_has_a_message(code: str, loc: str) -> None:
     text = ConfigError(code, key="usage.x").message(Path("/c.toml"), loc)
     assert "usage.x" in text and "config.error" not in text
+
+
+# --- [sources] --------------------------------------------------------------------------------
+
+
+def test_the_sources_section_is_read_and_written_back() -> None:
+    config = parse('[sources]\ndecide = ["phone", "chat-bot"]\nobserve = ["watch_1"]\n')
+    assert (config.sources.decide, config.sources.observe) == (("phone", "chat-bot"), ("watch_1",))
+    assert parse(dump(config).decode()).sources == config.sources
+
+
+def test_without_a_sources_section_nothing_is_enabled_or_written() -> None:
+    config = parse("")
+    assert (config.sources.decide, config.sources.observe) == ((), ())
+    assert b"sources" not in dump(config)
+
+
+def test_eight_sources_are_allowed() -> None:
+    names = ", ".join(f'"s{n}"' for n in range(8))
+    assert len(parse(f"[sources]\ndecide = [{names}]\n").sources.decide) == 8
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "key"),
+    [
+        ('[sources]\ndecide = ["Phone"]', "source_name", "sources.decide"),
+        ('[sources]\nobserve = ["a b"]', "source_name", "sources.observe"),
+        ('[sources]\ndecide = ["x" ]\nobserve = ["-x"]', "source_name", "sources.observe"),
+        (f'[sources]\ndecide = ["{"a" * 33}"]', "source_name", "sources.decide"),
+        ('[sources]\ndecide = ["phone\\n"]', "source_name", "sources.decide"),
+        ('[sources]\ndecide = ["phone", "phone"]', "source_twice", "sources.decide"),
+        ('[sources]\ndecide = ["phone"]\nobserve = ["phone"]', "source_twice", "sources.observe"),
+        ('[sources]\ndecide = "phone"', "type", "sources.decide"),
+        ("[sources]\ndecide = [1]", "type", "sources.decide"),
+        ("sources = 1", "type", "sources"),
+        ("[sources]\nallow = []", "unknown_key", "sources.allow"),
+        (
+            "[sources]\ndecide = [" + ", ".join(f'"s{n}"' for n in range(9)) + "]",
+            "too_many_sources",
+            "sources",
+        ),
+    ],
+)
+def test_a_bad_sources_value_names_its_key(text: str, code: str, key: str) -> None:
+    error = _error(text)
+    assert (error.code, error.key) == (code, key)
