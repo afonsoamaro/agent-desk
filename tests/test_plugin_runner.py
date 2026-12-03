@@ -232,6 +232,22 @@ def test_back_to_back_calls_never_find_the_runner_busy(runner: PluginRunner) -> 
     _run(body)
 
 
+def test_a_finished_call_frees_the_runner_without_waiting_for_the_signal(
+    runner: PluginRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "_finished", lambda call: None)  # the signal never arrives
+
+    async def quick() -> int:
+        return 1
+
+    async def body() -> None:
+        assert await runner.call(quick, 5.0) == Ok(1)
+        assert not runner.busy
+        assert await runner.call(quick, 5.0) == Ok(1)
+
+    _run(body)
+
+
 def test_a_late_signal_of_a_timed_out_call_does_not_free_the_next_one(runner: PluginRunner) -> None:
     first = threading.Event()
     second = threading.Event()

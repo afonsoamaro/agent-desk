@@ -563,6 +563,7 @@ def test_disable_revokes_before_stop_so_a_racing_answer_never_lands() -> None:
             pending = h.add()
             ticket = await shown(h, good, 1)
             h.hub.apply([], [])  # removed: revoked at once
+            assert h.tickets("good") == {}
             assert await good.answer_later(ticket, "allow") == "disabled"
             assert not pending.future.done()
             await until(lambda: good.stopped, "stopped")

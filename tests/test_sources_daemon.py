@@ -318,3 +318,20 @@ def test_the_example_needs_an_absolute_folder(monkeypatch: pytest.MonkeyPatch) -
     for bad in ({}, {"dir": "relative/drop"}, {"dir": 3}):
         with pytest.raises(ValueError):
             agent_desk_file_drop.create_source(bad)
+
+
+def test_stopping_the_daemon_stops_its_sources_before_releasing_the_queue() -> None:
+    async def body() -> None:
+        with short_dir() as base:
+            good = GoodSource()
+            daemon = _daemon(base, [_spec("phone", good)])
+            await daemon.start()
+            reader, writer = await _ask(daemon)
+            await _answerable(daemon, good, "phone", 1)
+            await daemon.stop()
+            assert good.stopped
+            assert good.resolved == []  # no ending told for the shutdown release
+            assert daemon.sources.state("phone") == "stopped"
+            writer.close()
+
+    _run(body)

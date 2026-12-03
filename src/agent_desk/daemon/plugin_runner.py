@@ -143,7 +143,8 @@ class PluginRunner:
     def _done(self, call: int) -> None:
         """The call finished on the plugin's side: free the runner now, not when the signal
         sent from the plugin's thread arrives (it can come after the result does)."""
-        self._finished(call)
+        if call == self._calls:
+            self._busy_since = None
 
     def shutdown(self) -> None:
         """Stop the plugin's loop and wait for its thread at most `JOIN_SECONDS`. Never raises."""
