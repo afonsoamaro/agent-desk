@@ -17,7 +17,6 @@ screen. Key 1 outside a confirmation is always a plain allow.
 
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
-from pathlib import Path
 
 from PIL.Image import Image
 
@@ -28,6 +27,7 @@ from agent_desk.views.approval.content import (
     format_age,
     format_suggestion,
     offerable,
+    project_label,
 )
 from agent_desk.views.approval.render import approval_bindings, render_frame
 from agent_desk.views.contract import (
@@ -62,11 +62,6 @@ def _offer(request: RequestInfo) -> tuple[int, Mapping[str, object]] | None:
         if offerable(entry):
             return index, entry
     return None
-
-
-def _session_label(cwd: str) -> str:
-    """The project folder name, which is how a person tells sessions apart."""
-    return Path(cwd).name or cwd
 
 
 class ApprovalLiveView(BaseLiveView):
@@ -139,7 +134,7 @@ class ApprovalLiveView(BaseLiveView):
             model = build_model(
                 state.queue.current,
                 state.queue.count,
-                _session_label(request.cwd),
+                project_label(request.cwd),
                 request.age_seconds,
                 request.tool_name,
                 request.tool_input,

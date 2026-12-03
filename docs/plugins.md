@@ -103,7 +103,7 @@ The `SourceRequest` fields:
 - `extras`: `key: value` lines for every input field the card does not show otherwise (`timeout`, `run_in_background`, `replace_all`, `dangerouslyDisableSandbox`, any field of an unknown tool). They change what an approval means, so they are never dropped.
 - `complete`: false when any of the detail was cut to fit `detail_chars` or `detail_lines`.
 
-Every string has its control, bidi-override and invisible characters escaped (`\x1b`, `‮`, `​`), so what a remote approver reads is what the agent will run.
+Every string has its control, bidi-override and invisible characters escaped (`\x1b`, `\u202e`, `\u200b`), so what a remote approver reads is what the agent will run.
 
 `SourceResolved(ticket, outcome, by, mine)` tells a source how a request it was shown ended. `outcome` is `allow`, `deny` or `pass`. `by` is `console` (the pad or the virtual display, including leaving it to the terminal), `terminal` (answered in the agent's own prompt), `source` (a decision source) or `system` (the session ended, the daemon stopped, the request timed out). `mine` is true when this source's answer decided it. Another source's name is never given.
 
