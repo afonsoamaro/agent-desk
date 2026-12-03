@@ -13,6 +13,9 @@ GROUPS = (
     "agent_desk.providers",
 )
 
+CONSENT_GROUPS = frozenset({"agent_desk.sources", "agent_desk.providers"})
+"""Groups whose plugins run only when the config names them: `load_all` never touches them."""
+
 _log = logging.getLogger("agent_desk.registry")
 
 
@@ -41,21 +44,26 @@ def load_enabled(
     """Load only the entry points of `group` that `names` asks for, by name.
 
     An installed plugin the user did not enable is never imported, so its code never runs. A
-    name with no entry point is logged and skipped; on a duplicate name the first one wins; a
-    plugin that fails to import is logged and skipped, as in `load_group`.
+    name with no entry point is logged and skipped. A name that two entry points provide loads
+    neither: with first-wins, any package installed later could shadow a plugin the user trusts.
+    A plugin that fails to import is logged and skipped, as in `load_group`.
     """
     wanted = list(dict.fromkeys(names))
     found = entry_points(group=group) if eps is None else eps
-    by_name: dict[str, EntryPoint] = {}
+    by_name: dict[str, list[EntryPoint]] = {}
     for ep in found:
-        if ep.name in wanted and ep.name not in by_name:
-            by_name[ep.name] = ep
+        if ep.name in wanted:
+            by_name.setdefault(ep.name, []).append(ep)
     loaded: dict[str, object] = {}
     for name in wanted:
-        chosen = by_name.get(name)
-        if chosen is None:
+        candidates = by_name.get(name, [])
+        if not candidates:
             _log.warning("enabled plugin in group %s not installed; skipped", group)
             continue
+        if len({(ep.value, getattr(ep.dist, "name", None)) for ep in candidates}) > 1:
+            _log.warning("enabled plugin in group %s provided twice; neither loaded", group)
+            continue
+        chosen = candidates[0]
         try:
             loaded[name] = chosen.load()
         except Exception:
@@ -64,4 +72,5 @@ def load_enabled(
 
 
 def load_all() -> dict[str, dict[str, object]]:
-    return {group: load_group(group) for group in GROUPS}
+    """Every group that loads without consent. Sources and providers are loaded by name only."""
+    return {group: load_group(group) for group in GROUPS if group not in CONSENT_GROUPS}

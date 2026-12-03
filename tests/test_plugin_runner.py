@@ -1,9 +1,9 @@
-"""The plugin runner: calls that return, raise, overrun, block their thread, and outlive the loop."""
+"""The plugin runner: calls that return, raise, overrun, block their thread, outlive the loop."""
 
 import asyncio
 import threading
 import time
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Callable, Coroutine, Iterator
 
 import pytest
 
@@ -18,8 +18,8 @@ def runner() -> Iterator[PluginRunner]:
     created.shutdown()
 
 
-def _run[T](body: Callable[[], Awaitable[T]]) -> T:
-    return asyncio.run(body())  # type: ignore[arg-type]
+def _run(body: Callable[[], Coroutine[object, object, None]]) -> None:
+    asyncio.run(body())
 
 
 async def _heartbeat(stop: asyncio.Event, lags: list[float]) -> None:
@@ -61,7 +61,7 @@ def test_a_call_runs_on_the_plugin_thread(runner: PluginRunner) -> None:
 
 def test_a_plain_function_is_called_on_the_plugin_thread(runner: PluginRunner) -> None:
     async def body() -> None:
-        assert await runner.call(lambda: threading.current_thread().name, 1.0) == Ok(
+        assert await runner.call_sync(lambda: threading.current_thread().name, 1.0) == Ok(
             "agent-desk-plugin-test"
         )
 
@@ -127,7 +127,7 @@ def test_a_blocked_thread_times_out_on_time_and_the_daemon_loop_keeps_ticking(
         release.wait(1.0)
 
     async def body() -> None:
-        stop, lags = asyncio.Event(), []
+        stop, lags = asyncio.Event(), list[float]()
         beat = asyncio.create_task(_heartbeat(stop, lags))
         started = time.monotonic()
         assert await runner.call(blocking, 0.2) == TimedOut()

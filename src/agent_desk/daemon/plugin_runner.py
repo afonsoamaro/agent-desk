@@ -14,7 +14,6 @@ closed is dropped. See `docs/decisions/0004-decision-sources-in-process.md`.
 
 import asyncio
 import contextlib
-import inspect
 import threading
 import time
 from collections.abc import Awaitable, Callable
@@ -82,8 +81,23 @@ class PluginRunner:
     def _finished(self) -> None:
         self._busy_since = None
 
-    async def call[T](self, fn: Callable[[], Awaitable[T] | T], timeout: float) -> CallResult[T]:
-        """Run `fn()` on the plugin's loop, awaiting what it returns, for at most `timeout`."""
+    async def call[T](self, fn: Callable[[], Awaitable[T]], timeout: float) -> CallResult[T]:
+        """Await `fn()` on the plugin's loop for at most `timeout`."""
+
+        async def run() -> T:
+            return await fn()
+
+        return await self._submit(run, timeout)
+
+    async def call_sync[T](self, fn: Callable[[], T], timeout: float) -> CallResult[T]:
+        """Call a plain function (a factory) on the plugin's thread for at most `timeout`."""
+
+        async def run() -> T:
+            return fn()
+
+        return await self._submit(run, timeout)
+
+    async def _submit[T](self, run: Callable[[], Awaitable[T]], timeout: float) -> CallResult[T]:
         if self._busy_since is not None:
             return Busy()
         daemon_loop = asyncio.get_running_loop()
@@ -91,10 +105,7 @@ class PluginRunner:
 
         async def wrapper() -> T:
             try:
-                result = fn()
-                if inspect.isawaitable(result):
-                    return await result
-                return result
+                return await run()
             except (KeyboardInterrupt, SystemExit) as error:
                 raise _Escaped(type(error).__name__) from None
             finally:

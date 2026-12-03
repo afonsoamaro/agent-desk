@@ -232,8 +232,13 @@ def test_load_enabled_never_imports_a_plugin_it_was_not_asked_for() -> None:
     assert list(loaded) == ["plugin"]  # `broken` would raise on import: it was never touched
 
 
-def test_load_enabled_first_of_a_duplicate_wins() -> None:
+def test_load_enabled_loads_neither_of_a_duplicate() -> None:
     eps = [ep("plugin", "plugin_factory"), ep("plugin", "raising_factory")]
+    assert load_enabled(PROVIDER_GROUP, ["plugin"], eps) == {}
+
+
+def test_load_enabled_counts_one_entry_point_listed_twice_as_one() -> None:
+    eps = [ep("plugin", "plugin_factory"), ep("plugin", "plugin_factory")]
     assert load_enabled(PROVIDER_GROUP, ["plugin"], eps)["plugin"] is plugin_factory
 
 
