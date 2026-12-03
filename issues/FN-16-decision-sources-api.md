@@ -237,6 +237,9 @@ Do not touch the broker, the hook, the adapter, `schema/v1/*.json`, the views' r
 8. The example, its end-to-end test, the `Makefile` typecheck path, README. Commit.
 9. Mutation pass, then `check` once at delivery and `uv run mypy --strict --platform linux src tests examples/file-drop-source/src`, then the manual check.
 
+## Spike result
+Measured 2026-12-03 (Python 3.14.7, switch interval 5 ms, load about 12), a 10 ms heartbeat on the daemon loop and a 2 s daemon-side limit: (a) `time.sleep(10)` on the source thread, worst lag 11 ms, limit at 2.00 s, completion at 10.00 s; (b) pure-Python busy loop for 3 s, worst lag 20 ms (under the 100 ms threshold, so in-process stands); (c) one C call holding the GIL for about 1 s, the loop stalls about 1 s, as expected; (d) a call cancelled while its loop was blocked for 1.5 s saw `CancelledError` when the loop woke and the completion arrived at 1.51 s, lag 2 ms; (e) completion after the daemon loop closed raises only `RuntimeError`. The record is `docs/decisions/0004-decision-sources-in-process.md` (0003 was taken by FN-18).
+
 ## Security Considerations
 - An enabled source in `decide` is a full approver: its `allow` passes `ask` rules. The design keeps that power behind an explicit config entry in a file only the user can write, makes it visible at every start, and lets a notifier run as `observe` with no answering rights.
 - Installation grants nothing and imports nothing. A source name provided twice loads neither.

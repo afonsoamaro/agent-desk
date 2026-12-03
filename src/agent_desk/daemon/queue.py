@@ -11,6 +11,11 @@ that is not offerable: whoever decides (the console or a decision source), a rul
 of the request's own suggestions, echoed whole, on `allow`, and only of the kinds that grant what
 their words say (`core.events.offerable`).
 
+A decision source is named in the log: `by` stays the closed value `source` and a separate
+`source` column carries the name (null on every other line). `resolve` refuses a call where the
+two disagree, and `record_refused` writes the answers a source gave that never reached the broker
+(a bad shape, an unknown ticket, an observe-only source), so every attempt is visible afterwards.
+
 Log records are built from a fixed list of fields; the raw tool input is never copied. An accepted
 rule is logged as a summary (type, behavior, destination, mode, tool names, a count of
 directories, a digest), never the rule's content or its paths: for a shell command the suggested
@@ -135,6 +140,7 @@ class ApprovalQueue:
         self._seen: OrderedDict[str, _Seen] = OrderedDict()
         self._cursor: str | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._source_of: dict[str, str] = {}  # pending id -> the source whose answer is in flight
         broker.subscribe(self._on_complete)
 
     def subscribe_changes(self, callback: Callable[[], None]) -> None:
@@ -158,25 +164,52 @@ class ApprovalQueue:
             self._changed()
         return pending
 
-    def resolve(self, pending_id: str, decision: Decision) -> Resolution:
-        """Forward an explicit decision. Only the first resolution of a request counts."""
+    def resolve(
+        self, pending_id: str, decision: Decision, *, source: str | None = None
+    ) -> Resolution:
+        """Forward an explicit decision. Only the first resolution of a request counts.
+
+        `source` is the decision source's name, given exactly when `decision.by` is `source`.
+        """
+        if (source is not None) != (decision.by == "source"):
+            raise ValueError("a source name goes with by='source' and only with it")
         pending = self.broker.get(pending_id)
         if pending is None:
             seen = self._seen.get(pending_id)
-            self._log_attempt(seen, decision, "late" if seen else "unknown_key")
+            self._log_attempt(seen, decision, "late" if seen else "unknown_key", source)
             return "late" if seen else "unknown"
         if decision.request_key != pending.request_key:
-            self._log_attempt(_Seen.of(pending), decision, "key_mismatch")
+            self._log_attempt(_Seen.of(pending), decision, "key_mismatch", source)
             return "mismatch"
         if decision.updated_permissions is not None and not (
             decision.behavior == "allow"
             and is_acceptable(decision.updated_permissions, pending.event.suggestions)
         ):
             _log.warning("decision refused: the rule is not a suggestion of that request")
-            self._log_attempt(_Seen.of(pending), decision, "rule_mismatch")
+            self._log_attempt(_Seen.of(pending), decision, "rule_mismatch", source)
             return "refused"
-        self.broker.decide(pending_id, decision)
+        if source is not None:
+            self._source_of[pending_id] = source
+        try:
+            self.broker.decide(pending_id, decision)
+        finally:
+            self._source_of.pop(pending_id, None)
         return "decided"
+
+    def record_refused(
+        self, pending_id: str | None, behavior: str, reason: str, *, source: str
+    ) -> None:
+        """Log an answer from `source` that was refused before it reached the broker.
+
+        `pending_id` is the request it was meant for, when the source's ticket still names one;
+        `behavior` is logged only when it is `allow` or `deny`. No message text is ever logged.
+        """
+        seen: _Seen | None = None
+        if pending_id is not None:
+            pending = self.broker.get(pending_id)
+            seen = _Seen.of(pending) if pending is not None else self._seen.get(pending_id)
+        shown = behavior if behavior in ("allow", "deny") else None
+        self._write(seen, shown, "source", reason, None, source=source)
 
     def defer(self, pending_id: str) -> bool:
         """Leave a request to the terminal: it leaves the queue and the hook gets `pass`."""
@@ -251,6 +284,8 @@ class ApprovalQueue:
         reason: str,
         latency_ms: int | None,
         rule: dict[str, object] | None = None,
+        *,
+        source: str | None = None,
     ) -> None:
         self._log.append(
             {
@@ -262,18 +297,22 @@ class ApprovalQueue:
                 "input_hash": seen.input_hash if seen else None,
                 "decision": decision,
                 "by": by,
+                "source": source,
                 "reason": reason,
                 "latency_ms": latency_ms,
                 "rule": rule,
             }
         )
 
-    def _log_attempt(self, seen: _Seen | None, decision: Decision, reason: str) -> None:
+    def _log_attempt(
+        self, seen: _Seen | None, decision: Decision, reason: str, source: str | None
+    ) -> None:
         if decision.updated_permissions is not None:
             label = "always_allow"
-            self._write(seen, label, decision.by, reason, None, _first_rule(decision))
+            rule = _first_rule(decision)
+            self._write(seen, label, decision.by, reason, None, rule, source=source)
             return
-        self._write(seen, decision.behavior, decision.by, reason, None)
+        self._write(seen, decision.behavior, decision.by, reason, None, source=source)
 
     def _on_complete(self, pending: Pending, outcome: str, released_by: str) -> None:
         started = self._added.pop(pending.id, None)
@@ -288,7 +327,8 @@ class ApprovalQueue:
         rule = _first_rule(given) if outcome == "allow" else None
         if rule is not None:
             decision = "always_allow"
-        self._write(seen, decision, by, reason, latency, rule)
+        source = self._source_of.get(pending.id) if released_by == "source" else None
+        self._write(seen, decision, by, reason, latency, rule, source=source)
         self._seen[pending.id] = seen
         while len(self._seen) > TOMBSTONES:
             self._seen.popitem(last=False)
