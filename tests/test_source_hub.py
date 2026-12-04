@@ -36,11 +36,13 @@ from tests.plugins.sources import (
 )
 
 FAST = SourceLimits(
-    call_timeout=0.3,
-    start_timeout=0.5,
+    call_timeout=5.0,
+    start_timeout=5.0,
     stop_timeout=0.3,
-    hung_after=0.8,
+    hung_after=30.0,
 )
+# Only the tests that measure an overrun use these: everything else gets room for a loaded machine.
+TIGHT = dataclasses.replace(FAST, call_timeout=0.3, start_timeout=0.5, hung_after=0.8)
 LONG_MESSAGE = "do not deploy on friday"
 
 
@@ -499,7 +501,7 @@ def test_a_raising_call_revokes_its_ticket() -> None:
 def test_a_slow_async_source_times_out_and_is_disabled_and_the_good_one_keeps_working() -> None:
     async def body() -> None:
         slow, good = SlowAsyncSource(), GoodSource()
-        async with harness([spec("slow", slow), spec("good", good)]) as h:
+        async with harness([spec("slow", slow), spec("good", good)], TIGHT) as h:
             for n in range(3):
                 h.add(f"r{n}")
             await until(lambda: h.hub.state("slow") == "disabled", "slow disabled", 5.0)
@@ -515,7 +517,7 @@ def test_a_slow_async_source_times_out_and_is_disabled_and_the_good_one_keeps_wo
 def test_a_blocked_source_is_disabled_as_hung_and_the_good_one_keeps_working() -> None:
     async def body() -> None:
         blocking, good = BlockingSource(), GoodSource()
-        async with harness([spec("blocked", blocking), spec("good", good)]) as h:
+        async with harness([spec("blocked", blocking), spec("good", good)], TIGHT) as h:
             h.add()
             await until(blocking.entered.is_set, "blocked")
             pending = h.add("next")
@@ -539,7 +541,7 @@ def test_a_blocked_source_is_disabled_as_hung_and_the_good_one_keeps_working() -
 )
 def test_a_bad_start_disables_at_once_with_its_reason(source: object, reason: str) -> None:
     async def body() -> None:
-        async with harness([spec("bad", source)]) as h:
+        async with harness([spec("bad", source)], TIGHT) as h:
             await until(lambda: h.hub.state("bad") == "disabled", "disabled")
             assert h.statuses == [("bad", "disabled", reason)]
 
