@@ -1,0 +1,35 @@
+{
+  "issue": "FN-16",
+  "verdict": "approved",
+  "score": 96,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 25,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 9,
+    "discipline": 5
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 37.28,
+    "verification_usd": 1.27,
+    "total_usd": 38.55
+  },
+  "time": {
+    "wall_clock_min": 884,
+    "active_min": 202
+  },
+  "interactions": {
+    "user_messages": 7
+  },
+  "notes": "Spike first (thread per source: 11 ms lag on a blocked thread, 20 ms on a Python busy loop, a GIL-holding C call stalls about 1 s), recorded in decision 0004. Checkpoint after the contract with the owner. Mutation pass 34/34 in two rounds; it found a runner bug (a late completion signal left the runner busy, so under load a good source was disabled as start_failed), fixed with a test for each order. Hub test limits widened for loaded machines, tight only where an overrun is measured. Manual check against a throwaway daemon in temp dirs with the installed service untouched: allow, invalid allow with a message and deny with a message, through the real hook. Checks run with LANG=en_US.UTF-8 (FN-19); final check 2910 passed, 1 skipped."
+}
