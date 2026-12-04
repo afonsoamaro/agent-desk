@@ -271,3 +271,26 @@ Measured 2026-12-03 (Python 3.14.7, switch interval 5 ms, load about 12), a 10 m
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 2. The Protocols, the field-by-field table, the answer results, the limits, the `decide`/`observe` split, the `source` log column and the threat model are a public contract for third-party code that can approve commands, and changing them after plugins exist is a breaking change. Stop, run `check` once, and show the owner `core/sources.py`, `docs/plugins.md` and `docs/decisions/0003-decision-sources-in-process.md` (with the spike numbers) before writing the runner and the hub.
+
+## Execution notes
+- **Deviations from the plan.**
+  - The decision record is `docs/decisions/0004-decision-sources-in-process.md`: `0003` was already taken. The Checkpoint section above keeps the plan's old number.
+  - `BodyKind` moved to `core/sources.py`, and the approval model imports it from there, so the public contract doesn't import a view.
+  - `project_label` moved from `views/approval/live.py` to `views/approval/content.py` so the request builder and the page share one implementation. `sanitize` was not refactored: `reveal()` is `visible(text, sys.maxsize)`.
+  - `load_enabled` refuses a name that two distributions provide, and loads neither. That rule now applies to providers too, so the provider duplicate test changed from "the first one wins" to "neither".
+  - `PluginRunner` has `call` (coroutine functions) and `call_sync` (the factory): mypy rejects `Awaitable[T] | T`.
+  - `SourceHub` is always built, so `server.py` has no branch for "no sources". `load_source_specs` returns `LoadedSources(specs, problems)`, and a factory that raises during import reports `failed`, a third code next to `not_installed` and `ambiguous`.
+  - Rate-limited answers count toward the refusal window, so a source that keeps hammering past the bucket is disabled as `flood` and doesn't just get `rate_limited` forever.
+  - The CLI reads `[sources]` in `cli._source_specs`, which prints load problems through the catalog. A broken config gives no sources: the store reports the config error at start as before.
+  - Hostile test sources answer through `answer_later`, which schedules the answer on the source's own loop, the way a real plugin would.
+- **Found while testing:**
+  - A runner freed the thread only when the completion signal from the plugin's thread reached the daemon loop, and that signal can arrive after the result does. Under load the next call (usually `start` right after the factory) found the runner busy, and a good source was disabled as `start_failed`. The runner now frees itself when the result arrives, and each call is numbered so a late signal from an old call frees nothing. Both orders have a test.
+  - The hub tests used limits of a few hundred milliseconds for every call, and at load 300 to 360 a normal call overran them. The default test limits are now 5 s, with the tight ones only in the tests that measure an overrun.
+  - Literal U+202E and U+200B characters ended up in two test files and in `docs/plugins.md` when writing them. They were replaced with escapes, and source files must not contain literal invisible characters.
+- **Mutation pass:** 34 of 34 killed, after two rounds. The plan's list: consent gate, duplicate refusal, `load_all` skip, coroutine check, per-source tickets, the clean-return rule, revoke on raise, the allow/deny check, message cap, message reveal, message only on deny, the incomplete refusal, the cap setting `complete`, `reveal` in the builder, token bucket, in-flight cap, refusal window, failure breaker, reset on success, hung detection, the daemon-side limit, start limit, revoke before stop, `hub.stop` before `queue.shutdown`, removal on reload, the observe check, the `source` column, the by/source check, the wrong-loop check, the tombstone lookup, ticket `fullmatch`, the session id withheld and the project label. The runner fix added one, "free on result". In the first round, the in-flight cap and the refusal window survived, so each got its own test. In the second, `hub.stop` before `queue.shutdown` and "free on result" survived because they were only killed by other tests failing under load. Each now has a direct test, and the re-run of those mutants killed each one with the test meant for it.
+
+## Manual check
+Done on 2026-12-03 against a throwaway daemon. It used temp config, data and runtime dirs and web port 4238, with `uv run --with ./examples/file-drop-source agent-desk run`. The installed service kept running untouched (pid unchanged).
+- Start printed the pt-BR line saying `file-drop` can see and approve every request, and the drop folder was created `0700`.
+- A `PermissionRequest` sent through `agent-desk hook` wrote `<ticket>.request.json` (`0600`), with the project label, the command, the description and an 8-hex session tag. The session id and the path were absent. An `{"behavior": "allow"}` file returned `allow` to the hook. The drop folder emptied, and the log line had `by: source`, `source: file-drop`, `reason: decided`.
+- An `allow` with a message was refused and logged as `invalid_answer`, and the request stayed open. A `deny` with a message then reached the hook with that message. Neither message text appears in the log or the daemon output.
