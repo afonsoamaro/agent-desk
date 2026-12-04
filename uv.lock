@@ -23,6 +23,7 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
     { name = "types-jsonschema" },
+    { name = "types-pyserial" },
 ]
 
 [package.metadata]
@@ -43,6 +44,7 @@ dev = [
     { name = "pytest", specifier = "==9.1.1" },
     { name = "ruff", specifier = "==0.17.1" },
     { name = "types-jsonschema", specifier = "==4.26.0.20261006" },
+    { name = "types-pyserial", specifier = "==3.5.0.20261204" },
 ]
 
 [[package]]
@@ -695,6 +697,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/29/d2/1f742605f5a6d39f993134885b8de41c98af606871d3ebddaf3e776bd1eb/types_jsonschema-4.26.0.20261006.tar.gz", hash = "sha256:3eb7db61b6819d40addfdaac7173e749071a7d4a9a4394f0c844598ec84b2500", size = 16843, upload-time = "2026-10-06T08:16:07.318Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/a0/4f2e3c0dc3d5cad958006f2e0307065cc8fe4fbf0393ff0b69d55ee9bbe5/types_jsonschema-4.26.0.20261006-py3-none-any.whl", hash = "sha256:29301f4e65e3928540cdf5e23ad716e38bb0c0b416a48dada213edd3d70206ec", size = 16113, upload-time = "2026-10-06T08:16:06.355Z" },
+]
+
+[[package]]
+name = "types-pyserial"
+version = "3.5.0.20261204"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/bf/51c21c6fa36bf4d6879d530701e067021ca2aa1ab3f16f52817245851bff/types_pyserial-3.5.0.20261204.tar.gz", hash = "sha256:24d24d39576a72a0a43daa02c5f005676ade76fb95e50082943f4e93c70441c8", size = 21459, upload-time = "2026-12-04T02:38:18.473Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cf/a2/86cfbc0746ac25e8eb0253ef69105919abac960bddccb32a3497ea869b1e/types_pyserial-3.5.0.20261204-py3-none-any.whl", hash = "sha256:fe7daed5229a33853e4b412d7b19f65b9dcd9d009dd2d17af0a0950e057f8c32", size = 25459, upload-time = "2026-12-04T02:38:17.466Z" },
 ]
 
 [[package]]

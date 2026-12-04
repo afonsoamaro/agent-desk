@@ -173,6 +173,8 @@
   "devices.status.unsupported": "no compatible",
   "devices.note.permission": "sin permiso de Monitorización de entrada",
   "devices.note.ambiguous": "hay otro dispositivo idéntico conectado: selecciona uno por su ubicación",
+  "devices.note.experimentalMac": "experimental en macOS",
+  "devices.note.otherModel": "otro modelo de pantalla con el mismo chip USB, no compatible",
   "config.invalidDefaults": "La configuración no se puede usar: {reason} Se usan los ajustes predeterminados hasta que se corrija.",
   "approval.knob.always": "siempre",
   "approval.knob.cancel": "cancelar",
@@ -379,5 +381,7 @@
   "sources.reason.failures": "falló una y otra vez.",
   "sources.reason.hung": "dejó de responder.",
   "sources.reason.flood": "se rechazaron demasiadas de sus respuestas.",
-  "sources.reason.removed": "se quitó de la configuración."
+  "sources.reason.removed": "se quitó de la configuración.",
+  "turing.experimentalMac": "El controlador de la pantalla Turing es experimental en macOS. La pantalla virtual es la pantalla compatible: ejecuta `agent-desk open`.",
+  "turing.libusbMissing": "La pantalla Turing necesita libusb en macOS: ejecuta `brew install libusb` y vuelve a conectar la pantalla."
 }
