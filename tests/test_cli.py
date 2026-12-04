@@ -105,3 +105,34 @@ def test_setup_without_a_terminal_exits_1_and_writes_nothing(
     assert main(["setup"]) == 1
     assert "needs a terminal" in capsys.readouterr().out
     assert not config_file.exists()
+
+
+# --- decision sources from the config ------------------------------------------------------------
+
+
+def test_run_loads_no_source_without_a_sources_table(tmp_path: Path) -> None:
+    from agent_desk.cli import _source_specs
+
+    assert _source_specs(tmp_path / "absent.toml", "en") == []
+
+
+def test_run_names_a_source_that_is_not_installed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from agent_desk.cli import _source_specs
+    from agent_desk.config import Config, SourcesConfig, write
+    from agent_desk.i18n import t
+
+    path = tmp_path / "config.toml"
+    write(path, Config(sources=SourcesConfig(decide=("no-such-source",))))
+    assert _source_specs(path, "en") == []
+    assert t("sources.not_installed", "en", name="no-such-source") in capsys.readouterr().err
+
+
+def test_run_enables_no_source_from_a_config_it_cannot_read(tmp_path: Path) -> None:
+    from agent_desk.cli import _source_specs
+
+    path = tmp_path / "config.toml"
+    path.write_text('[sources]\ndecide = ["x"]\n')
+    path.chmod(0o666)
+    assert _source_specs(path, "en") == []

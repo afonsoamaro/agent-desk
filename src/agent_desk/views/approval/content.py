@@ -3,12 +3,20 @@
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 
 from agent_desk.core.events import offerable
 from agent_desk.i18n import t
 from agent_desk.views.approval.model import ApprovalModel, BodyKind
 
-__all__ = ["build_model", "describe_tool", "format_age", "format_suggestion", "offerable"]
+__all__ = [
+    "build_model",
+    "describe_tool",
+    "format_age",
+    "format_suggestion",
+    "offerable",
+    "project_label",
+]
 
 _DESTINATIONS = {
     "session": "approval.dest.session",
@@ -99,6 +107,11 @@ def describe_tool(tool_name: str, tool_input: Mapping[str, object]) -> ToolConte
             extras=_extras(tool_name, tool_input),
         )
     return fallback
+
+
+def project_label(cwd: str) -> str:
+    """The project folder name, which is how a person tells sessions apart."""
+    return Path(cwd).name or cwd
 
 
 def format_age(seconds: int) -> str:

@@ -5,6 +5,7 @@ Imports are lazy on purpose: `agent-desk hook` runs on every Claude Code hook an
 dispatched before the parser, the registry or the catalogs are loaded.
 """
 
+import os
 import sys
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
 
     from agent_desk.core.providers import DataProvider
     from agent_desk.daemon.server import UsageSettings
+    from agent_desk.daemon.source_hub import SourceSpec
 
 
 COMMANDS = (
@@ -155,6 +157,29 @@ def _usage_provider(settings: UsageSettings) -> DataProvider[object] | None:
     return resolve_provider(usage.provider, "usage", settings.config.plugins, {NAME: transcripts})
 
 
+def _source_specs(config_path: Path, loc: str) -> list[SourceSpec]:
+    """The decision sources the config names, loaded; the others are never imported.
+
+    A config that cannot be read enables none: the daemon says why when it reads it.
+    """
+    from agent_desk.config import ConfigError
+    from agent_desk.config import read as read_config
+    from agent_desk.daemon.source_hub import load_source_specs
+    from agent_desk.i18n import t
+
+    try:
+        config = read_config(config_path, os.getuid())
+    except ConfigError:
+        return []
+    sources = config.sources
+    if not sources.decide and not sources.observe:
+        return []
+    loaded = load_source_specs(sources.decide, sources.observe, config.plugins)
+    for name, code in loaded.problems:
+        print(t(f"sources.{code}", loc, name=name), file=sys.stderr)
+    return list(loaded.specs)
+
+
 def _run(
     loc: str,
     *,
@@ -196,6 +221,7 @@ def _run(
             config_path=paths.config_file(),
             usage=_usage_provider,
             mode="service" if service else "foreground",
+            sources=_source_specs(paths.config_file(), loc),
         )
         await daemon.start()
         if not service:  # the service's log carries no path

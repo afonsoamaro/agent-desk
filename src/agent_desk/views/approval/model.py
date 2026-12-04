@@ -1,13 +1,11 @@
 """What the approval view shows. FN-06 builds this from a queue item; PP-01 builds it from mocks."""
 
 from dataclasses import dataclass
-from typing import Literal
 
+from agent_desk.core.sources import BodyKind
 from agent_desk.views.orientation import SIZES, Orientation
 
 __all__ = ["SIZES", "ApprovalModel", "BodyKind", "Orientation"]
-
-BodyKind = Literal["shell", "diff", "text"]
 
 
 @dataclass(frozen=True, slots=True)
