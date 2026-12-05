@@ -32,6 +32,9 @@ usage = "agent_desk.views.usage:UsageView"
 [project.entry-points."agent_desk.inputs"]
 ch57x = "agent_desk.inputs.ch57x:create_driver"
 
+[project.entry-points."agent_desk.displays"]
+turing = "agent_desk.displays.turing:create_driver"
+
 [project.scripts]
 agent-desk = "agent_desk.cli:main"
 

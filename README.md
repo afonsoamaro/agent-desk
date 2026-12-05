@@ -8,6 +8,7 @@ Status: early scaffold. Only the quality baseline exists so far.
 
 - [uv](https://docs.astral.sh/uv/) 0.12.10 (enforced by `required-version` in `pyproject.toml`)
 - Python 3.14 (uv installs it from `.python-version`)
+- For the Turing screen on macOS: libusb (`brew install libusb`)
 
 ## Checks
 
@@ -170,6 +171,26 @@ Out of the box the pad sends media keys, so every press also plays, pauses or ch
 
 The maps are in `src/agent_desk/inputs/ch57x/keymaps/` in the tool's own format, so you can also feed one to the tool by hand: `ch57x-keyboard-tool --product-id 34960 upload keymaps/agent-desk.yaml`.
 
+## Display: the Turing 3.5" screen
+
+A small USB screen sold as the Turing Smart Screen 3.5" (USB ids `1a86:5722`, serial `USB35INCHIPSV2`). The driver is `agent_desk.displays.turing`.
+
+- **Plug it into a USB-A port** (directly, through a hub or through a C-to-A adapter) with an A-to-C cable. Over USB-C to USB-C it does not even power up.
+- **macOS needs libusb:** `brew install libusb`. On macOS the screen's serial port garbles frames (shifted and repeated lines) whatever the pacing, so the driver talks to the screen over raw USB instead: it claims the screen's data interface through libusb, with no root and without detaching Apple's driver. While the daemon holds the screen, macOS refuses its serial port to every other program, so nothing can interleave bytes with a frame. Without libusb the daemon says so once and keeps serving the virtual display; install it and replug the screen. It never falls back to the serial port on macOS. On Linux and Windows the driver uses the serial port (115200 baud, RTS/CTS, opened exclusively).
+- **It joins only by selection.** A screen that is merely plugged in is listed by `agent-desk devices` as `available` and never drawn on. Select it with `agent-desk setup` (which shows a test frame on it first) or with `[devices.display]` in the config. A display decides which requests a key can answer, so it has to be a deliberate choice. Every unit of this model reports the same serial: two of them are told apart only by `location`.
+- **Rotation.** `[display] rotation` is `0` for landscape (480x320, the default), `90` for portrait, and `180` and `270` for the same two upside down. The panel is portrait and frames are turned in software. A reload applies it at once.
+- **What "shown" means here.** A key answers a request only once a display accepted a frame showing it. For this screen, accepted means the frame is queued on a live link: it reaches the glass within one transfer, about 0.2 s for a strip and up to about 2.4 s for a whole frame. When a write fails or the screen is unplugged, the display is dropped at once and keys stop answering what it showed. Unplugging and replugging is picked up within 2 s, without a restart.
+- **Stopping dims it.** When the daemon stops it sets the brightness to 0, so an approval frame never looks live afterwards.
+- **Experimental on macOS.** The daemon says so once per run, and the virtual display is the supported screen meanwhile. The label comes off when, on an Apple silicon Mac with the shipped driver, (1) the debug tool's `--series` matches every pattern's description after a power cycle, directly and through a hub; (2) a live `agent-desk run` of at least 30 minutes with requests arriving, strip updates, a view switch and one unplug and replug shows no garbled frame; and (3) both are recorded with the macOS version and the Mac model.
+- **Debug tool.** `python -m agent_desk.displays.turing` lists the screens it sees and opens nothing. `--pattern NAME` writes one diagnostic pattern and prints what it should look like, and `--series` walks through all of them, waiting for Enter between them. `--rotation` applies to the `setup-test` pattern.
+- Only three commands are ever sent to the screen (hello, brightness and draw a bitmap): cheap firmware does unknown things with unknown commands.
+
+| Platform | Transport | Status |
+|---|---|---|
+| macOS (Apple silicon) | raw USB through libusb | experimental: whole frames and partial windows rendered right in a hardware test |
+| Linux | serial port | not yet verified on hardware by this project |
+| Windows | serial port | not yet verified on hardware by this project; two identical screens cannot be told apart (no location) |
+
 ## Running at login (macOS)
 
 `agent-desk service install` keeps the daemon running without a terminal window: it starts at login and again after a crash.
@@ -236,7 +257,7 @@ option = "value"
 - **Strict.** An unknown key anywhere is an error that names the key, and so is a wrong type or value. `[bindings]` must keep every control distinct: two controls that would act as the same input are refused, since both would then mean "allow". An unknown name in `views.enabled` is only a warning (a plugin may have been removed).
 - **Trusted file.** The config decides which device is read and what each control means, so it must be a regular file (not a symbolic link), owned by you and not writable by group or others. Anything else is refused with a message. When the tool writes it, it writes atomically with mode `0600`.
 - **Reload.** `agent-desk run` checks the file once a second. A valid edit applies at once; an invalid one is reported on stderr and the running settings stay as they were. If the file is invalid when the daemon starts, it runs with the defaults until the file is fixed.
-- **What a reload applies today.** The selected pad and `[bindings]`. `locale`, `display.rotation`, `views.enabled` and `[plugins]` are read and checked but not used yet: the parts that use them come later, so changing `rotation` does not turn a screen yet. `AGENT_DESK_LOCALE` and `AGENT_DESK_WEB_PORT` stay environment-only for now.
+- **What a reload applies today.** The selected pad, the selected screen, `display.rotation` and `[bindings]`. `locale`, `views.enabled` and `[plugins]` are read and checked but not used yet: the parts that use them come later. `AGENT_DESK_LOCALE` and `AGENT_DESK_WEB_PORT` stay environment-only for now.
 
 ## Usage view
 
@@ -384,3 +405,8 @@ The page is generated from the theme and the message catalogs, so there is no se
 After pulling, run `uv sync --reinstall-package agent-desk` if `preview` does not find a view: an editable install records entry points when it is installed.
 
 The frames use mock data. Colors, fonts and spacing come from the theme module, strings from the message catalogs (`AGENT_DESK_LOCALE=pt-BR` or `es` renders the other languages). A command is never shortened: long lines wrap by character and the card says exactly how many lines are hidden. Nothing in a command can hide either: control characters show as `^M`, `^[`, and zero-width, bidi, non-ASCII-space and non-Latin characters (the bundled font has no CJK or emoji glyphs) show as `<U+XXXX>`.
+
+## Credits
+
+- The Turing screen's wire protocol is adapted from [usb-lcd-dashboard](https://github.com/viktorkav/usb-lcd-dashboard) (MIT License, Copyright (c) 2026 ViktorKav). The attribution, the upstream commit and the license notice are in `src/agent_desk/displays/turing/protocol.py`. The GPL-3.0 `turing-smart-screen-python` library was not used: no code, import or bytes from it.
+- Rendering uses JetBrains Mono (SIL Open Font License).

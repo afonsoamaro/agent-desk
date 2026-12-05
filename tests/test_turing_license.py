@@ -20,6 +20,12 @@ def test_the_protocol_credits_the_mit_source() -> None:
     assert re.search(r"commit [0-9a-f]{40}", text)
 
 
+def test_the_readme_credits_the_mit_source() -> None:
+    text = (ROOT / "README.md").read_text()
+    assert UPSTREAM in text
+    assert "MIT License" in text
+
+
 def test_no_shipped_file_imports_the_gpl_library() -> None:
     hits = [p for p in SRC.rglob("*.py") if FORBIDDEN.search(p.read_text())]
     assert hits == []

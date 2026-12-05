@@ -2,10 +2,12 @@
 
 import pytest
 
+from agent_desk.core.displays import Rotation
 from agent_desk.displays.turing.__main__ import main
 from agent_desk.displays.turing.link import LinkError
 from agent_desk.displays.turing.patterns import NAMES, pattern
 from agent_desk.displays.turing.protocol import DISPLAY_BITMAP, HELLO, NATIVE_SIZE
+from agent_desk.setup.model import ROTATIONS
 from tests.turing_helpers import FakePort, Opener, decode_stream
 
 
@@ -35,9 +37,9 @@ def test_the_odd_region_is_exactly_its_window() -> None:
     assert shown.frame.getbbox() == (7, 9, 40, 26)
 
 
-@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
-def test_the_setup_test_follows_the_rotation(rotation: int) -> None:
-    shown = pattern("setup-test", rotation)  # type: ignore[arg-type]
+@pytest.mark.parametrize("rotation", ROTATIONS)
+def test_the_setup_test_follows_the_rotation(rotation: Rotation) -> None:
+    shown = pattern("setup-test", rotation)
     assert shown.frame.size == NATIVE_SIZE
     assert f"rotation {rotation}" in shown.expected
 
