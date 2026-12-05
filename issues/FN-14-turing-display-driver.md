@@ -285,3 +285,17 @@ Everything runs with the fake transport and fake port listing, on any OS. Nothin
 
 ## Checkpoint
 - `Checkpoint: sim` after step 2: the display driver contract and the two safety decisions are shared by FN-10 and any future display. The human gate in step 1 comes before it and is about the hardware, not the contract.
+
+## Delivery notes
+
+- **Deviations from the plan:**
+  - On raw USB the pixel chunks are whole 64-byte packets (16,384 bytes, only the last one short), not whole rows. Found in the manual check (a staircase on a partial window) and fixed with a test; the serial transport keeps whole rows. `Transport` carries `packet_bytes` for this.
+  - `geometry.orientation_key` was not written: `setup.model.rotation_label(size, rotation)` already names the orientation, and the patterns and tests use it.
+  - `EXPERIMENTAL_ON` lives in `ports.py` (the listing needs it for the note) and the driver imports it.
+  - `types-pyserial` was added in step 4, when `ports.py` first imported pyserial, not in step 7.
+  - `tests/test_turing_tool.py` was added for the patterns and the debug tool, which the plan did not list a test file for.
+- **Upstream commit read:** `6f2470c5779c1ffaeed01fb83ac6d067c5698835` of usb-lcd-dashboard, recorded in `protocol.py`.
+- **Mutation pass:** 24 of 24 mutants killed (the plan's list plus "whole rows instead of packets on USB" and "no link check in the pending slot").
+- **What "accepted" means, in numbers:** a frame is queued on a live link when `push` returns; it reaches the glass within one transfer, about 0.2 s for a strip and up to about 2.4 s for a whole frame (also in the README).
+- **Follow-up for the owner:** the screen's blemish sits on the bottom-right corner of the landscape layout and covers part of the approval view's footer ("semana", "próximo"). Moving information off that corner is a views change, out of scope here.
+- **Still open for graduation on macOS:** `--series` through a hub and the 30-minute live run.
