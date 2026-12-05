@@ -197,6 +197,7 @@ def _run(
     from agent_desk import paths
     from agent_desk.daemon.server import Daemon
     from agent_desk.daemon.transport import AlreadyRunningError, RuntimeDirError
+    from agent_desk.displays.turing import create_driver as create_display_driver
     from agent_desk.i18n import t
     from agent_desk.inputs.ch57x import create_driver
     from agent_desk.service.daemon_mode import configure_service_logging, hold_until, trim_log_fd
@@ -211,13 +212,14 @@ def _run(
         configure_service_logging()
 
     async def serve() -> None:
-        # The pad and the transcripts are wired here, not as the Daemon's defaults, so no test
-        # can reach real hardware or the user's sessions.
+        # The pad, the screen and the transcripts are wired here, not as the Daemon's defaults,
+        # so no test can reach real hardware or the user's sessions.
         drivers = [d for d in (create_driver(request_access=service),) if d is not None]
         daemon = Daemon(
             paths.runtime_dir(),
             data_dir=paths.data_dir(),
             drivers=drivers,
+            displays=[create_display_driver(loc=loc)],
             config_path=paths.config_file(),
             usage=_usage_provider,
             mode="service" if service else "foreground",

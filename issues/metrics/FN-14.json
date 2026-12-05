@@ -1,0 +1,35 @@
+{
+  "issue": "FN-14",
+  "verdict": "approved",
+  "score": 96,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 23,
+    "tests": 20,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 5
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 51.96,
+    "verification_usd": 1.46,
+    "total_usd": 53.42
+  },
+  "time": {
+    "wall_clock_min": 1867,
+    "active_min": 224
+  },
+  "interactions": {
+    "user_messages": 29
+  },
+  "notes": "Hardware spike first with the owner judging each frame on screen: the macOS CDC serial path garbles frames whatever the pacing, raw USB through libusb (claim without detach, no root) renders right; the plan was revised to raw USB on macOS with the owner's approval. Checkpoint after the display driver contract. The manual check found a staircase on partial windows over USB (chunks of whole rows ended in short packets mid-bitmap); fixed with packet-aligned chunks and a test. Mutation pass 24/24. Checks run with LANG=en_US.UTF-8 (FN-19); final check 3109 passed, 1 skipped. Linux and Windows hardware check not done (no machine at hand)."
+}

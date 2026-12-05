@@ -12,6 +12,7 @@ dependencies = [
     { name = "opentelemetry-sdk" },
     { name = "pillow" },
     { name = "pyserial" },
+    { name = "pyusb" },
     { name = "tomli-w" },
 ]
 
@@ -23,6 +24,7 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
     { name = "types-jsonschema" },
+    { name = "types-pyserial" },
 ]
 
 [package.metadata]
@@ -32,6 +34,7 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = "==1.45.2" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "pyserial", specifier = "==3.5" },
+    { name = "pyusb", specifier = "==1.3.1" },
     { name = "tomli-w", specifier = "==1.2.0" },
 ]
 
@@ -43,6 +46,7 @@ dev = [
     { name = "pytest", specifier = "==9.1.1" },
     { name = "ruff", specifier = "==0.17.1" },
     { name = "types-jsonschema", specifier = "==4.26.0.20261006" },
+    { name = "types-pyserial", specifier = "==3.5.0.20261204" },
 ]
 
 [[package]]
@@ -587,6 +591,15 @@ wheels = [
 ]
 
 [[package]]
+name = "pyusb"
+version = "1.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/6b/ce3727395e52b7b76dfcf0c665e37d223b680b9becc60710d4bc08b7b7cb/pyusb-1.3.1.tar.gz", hash = "sha256:3af070b607467c1c164f49d5b0caabe8ac78dbed9298d703a8dbf9df4052d17e", size = 77281, upload-time = "2025-01-08T23:45:01.866Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/28/b8/27e6312e86408a44fe16bd28ee12dd98608b39f7e7e57884a24e8f29b573/pyusb-1.3.1-py3-none-any.whl", hash = "sha256:bf9b754557af4717fe80c2b07cc2b923a9151f5c08d17bdb5345dac09d6a0430", size = 58465, upload-time = "2025-01-08T23:45:00.029Z" },
+]
+
+[[package]]
 name = "referencing"
 version = "0.37.0"
 source = { registry = "https://pypi.org/simple" }
@@ -695,6 +708,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/29/d2/1f742605f5a6d39f993134885b8de41c98af606871d3ebddaf3e776bd1eb/types_jsonschema-4.26.0.20261006.tar.gz", hash = "sha256:3eb7db61b6819d40addfdaac7173e749071a7d4a9a4394f0c844598ec84b2500", size = 16843, upload-time = "2026-10-06T08:16:07.318Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/a0/4f2e3c0dc3d5cad958006f2e0307065cc8fe4fbf0393ff0b69d55ee9bbe5/types_jsonschema-4.26.0.20261006-py3-none-any.whl", hash = "sha256:29301f4e65e3928540cdf5e23ad716e38bb0c0b416a48dada213edd3d70206ec", size = 16113, upload-time = "2026-10-06T08:16:06.355Z" },
+]
+
+[[package]]
+name = "types-pyserial"
+version = "3.5.0.20261204"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/bf/51c21c6fa36bf4d6879d530701e067021ca2aa1ab3f16f52817245851bff/types_pyserial-3.5.0.20261204.tar.gz", hash = "sha256:24d24d39576a72a0a43daa02c5f005676ade76fb95e50082943f4e93c70441c8", size = 21459, upload-time = "2026-12-04T02:38:18.473Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cf/a2/86cfbc0746ac25e8eb0253ef69105919abac960bddccb32a3497ea869b1e/types_pyserial-3.5.0.20261204-py3-none-any.whl", hash = "sha256:fe7daed5229a33853e4b412d7b19f65b9dcd9d009dd2d17af0a0950e057f8c32", size = 25459, upload-time = "2026-12-04T02:38:17.466Z" },
 ]
 
 [[package]]

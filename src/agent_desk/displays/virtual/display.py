@@ -8,20 +8,13 @@ only on a request a display has accepted a frame for) means nothing is decided t
 
 import asyncio
 from io import BytesIO
-from typing import Protocol
 
 from PIL import Image
 
-from agent_desk.core.displays import Box, Display
+from agent_desk.core.displays import Box, DisplayHost
 from agent_desk.theme import get_theme
 
 SIZE = (480, 320)
-
-
-class DisplayHost(Protocol):
-    def attach_display(self, display: Display) -> None: ...
-
-    def detach_display(self, display: Display) -> None: ...
 
 
 def _png(image: Image.Image) -> bytes:

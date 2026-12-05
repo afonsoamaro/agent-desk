@@ -173,6 +173,8 @@
   "devices.status.unsupported": "unsupported",
   "devices.note.permission": "no Input Monitoring permission",
   "devices.note.ambiguous": "another identical device is connected: select one by its location",
+  "devices.note.experimentalMac": "experimental on macOS",
+  "devices.note.otherModel": "another screen model on the same USB chip, not supported",
   "config.invalidDefaults": "The config cannot be used: {reason} Running with the default settings until it is fixed.",
   "approval.knob.always": "always",
   "approval.knob.cancel": "cancel",
@@ -379,5 +381,7 @@
   "sources.reason.failures": "it kept failing.",
   "sources.reason.hung": "it stopped responding.",
   "sources.reason.flood": "too many of its answers were refused.",
-  "sources.reason.removed": "it was removed from the config."
+  "sources.reason.removed": "it was removed from the config.",
+  "turing.experimentalMac": "The Turing screen driver is experimental on macOS. The virtual display is the supported screen: run `agent-desk open`.",
+  "turing.libusbMissing": "The Turing screen needs libusb on macOS: run `brew install libusb`, then replug the screen."
 }

@@ -173,6 +173,8 @@
   "devices.status.unsupported": "não suportado",
   "devices.note.permission": "sem permissão de Monitoramento de Entrada",
   "devices.note.ambiguous": "outro dispositivo idêntico está conectado: selecione um pela localização",
+  "devices.note.experimentalMac": "experimental no macOS",
+  "devices.note.otherModel": "outro modelo de tela no mesmo chip USB, não suportado",
   "config.invalidDefaults": "A configuração não pode ser usada: {reason} Rodando com as configurações padrão até ela ser corrigida.",
   "approval.knob.always": "sempre",
   "approval.knob.cancel": "cancelar",
@@ -379,5 +381,7 @@
   "sources.reason.failures": "ela falhou repetidas vezes.",
   "sources.reason.hung": "ela parou de responder.",
   "sources.reason.flood": "respostas demais dela foram recusadas.",
-  "sources.reason.removed": "ela foi tirada do config."
+  "sources.reason.removed": "ela foi tirada do config.",
+  "turing.experimentalMac": "O driver da tela Turing é experimental no macOS. A tela virtual é a tela suportada: rode `agent-desk open`.",
+  "turing.libusbMissing": "A tela Turing precisa do libusb no macOS: rode `brew install libusb` e reconecte a tela."
 }

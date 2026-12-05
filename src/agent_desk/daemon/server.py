@@ -26,6 +26,7 @@ from agent_desk import paths
 from agent_desk.config import Config, ConfigError, ConfigStore, unknown_views
 from agent_desk.config import read as read_config
 from agent_desk.core.devices import DeviceSelector
+from agent_desk.core.displays import DisplayDriver
 from agent_desk.core.events import Decision, Event, EventKind
 from agent_desk.core.inputs import GenericInput, InputDriver, InputEvent, InputSink
 from agent_desk.core.providers import DataProvider
@@ -62,6 +63,7 @@ from agent_desk.displays.virtual.session import remove_session, write_session
 from agent_desk.executable import process_image
 from agent_desk.i18n import resolve_locale, t
 from agent_desk.inputs.ch57x import Access, InputPermissionError
+from agent_desk.setup.model import as_rotation
 from agent_desk.telemetry import setup_telemetry
 from agent_desk.views.approval.live import ApprovalLiveView
 from agent_desk.views.contract import LiveView
@@ -218,6 +220,7 @@ class Daemon:
         tracer: Tracer | None = None,
         web_port: int | None = None,
         drivers: Sequence[InputDriver] = (),
+        displays: Sequence[DisplayDriver] = (),
         config_path: Path | None = None,
         config_poll: float = CONFIG_POLL,
         usage: UsageFactory | None = None,
@@ -271,6 +274,7 @@ class Daemon:
         self._web_port = web_port_from(e) if web_port is None else web_port
         self._web: VirtualDisplayServer | None = None
         self._drivers = tuple(drivers)
+        self._displays = tuple(displays)
         self._inputs = RemapSink(self.host)
         self._mode: Mode = mode
         self._input_state: InputState = "none"
@@ -395,6 +399,7 @@ class Daemon:
         await self._start_web()
         self._poll_config(first=True)  # before the drivers: the selection is known when they start
         self._start_inputs()
+        self._start_displays()
         self._start_usage()
         self._start_quota()
         self._write_status()
@@ -433,14 +438,17 @@ class Daemon:
                 self.sources.apply(sources.decide, sources.observe)
 
     def _apply_config(self, config: Config) -> None:
-        """What a reload changes today: the selected pad and the bindings. The other settings
-        are published on `self.config` for the issues that use them."""
+        """What a reload changes today: the selected pad, the selected screen and its rotation,
+        and the bindings. The other settings are published on `self.config` for the issues that
+        use them."""
         self.config = config
         self._inputs.acting = config.binding_map()
         pad = config.devices.get("pad")
         for driver in self._drivers:
             if isinstance(driver, DeviceSelector):
                 driver.select(pad)
+        for display in self._displays:
+            self._configure_display(display)
         installed = frozenset(e.name for e in entry_points(group="agent_desk.views"))
         if unknown_views(config, installed):
             _log.warning("config enables a view that is not installed")
@@ -464,6 +472,24 @@ class Daemon:
             _log.warning("status file not written")
             return
         self._wrote_status = True
+
+    def _configure_display(self, display: DisplayDriver) -> None:
+        """Hand a display driver its selection and rotation. Never fatal."""
+        try:
+            display.select(self.config.devices.get("display"))
+            display.set_rotation(as_rotation(self.config.rotation))
+        except Exception:
+            _log.warning("display driver rejected the config")
+
+    def _start_displays(self) -> None:
+        """Start the physical display drivers. Never fatal: a screen only ever joins the host
+        when the config selects it, and the virtual display does not depend on any of them."""
+        for display in self._displays:
+            self._configure_display(display)
+            try:
+                display.start(self.host)
+            except Exception:
+                _log.warning("display driver failed to start")
 
     def _start_inputs(self) -> None:
         """Start the input drivers. Never fatal: the page and the hooks do not depend on a pad."""
@@ -526,6 +552,11 @@ class Daemon:
             self._wrote_status = False
         for driver in self._drivers:
             driver.stop()  # first: a key must not reach a host that is shutting down
+        for display in self._displays:
+            try:
+                display.stop()  # detaches, then dims the screen: no stale approval on the glass
+            except Exception:
+                _log.warning("display driver failed to stop")
         await self.sources.stop()  # before the queue's shutdown: no answer lands after this
         if self._usage_poller is not None:
             await self._usage_poller.stop()
