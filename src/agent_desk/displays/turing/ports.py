@@ -71,9 +71,14 @@ def location_from_pyserial(text: str | None) -> int | None:
     found = _LOCATION.fullmatch(text)
     if found is None:
         return None
-    bus = int(found["bus"])
-    ports = [int(p) for p in found["ports"].split(".")]
-    if bus > 255 or len(ports) > MAX_LEVELS:
+    return pack_location(int(found["bus"]), [int(p) for p in found["ports"].split(".")])
+
+
+def pack_location(bus: int, ports: Sequence[int]) -> int | None:
+    """A bus and its port path packed like `LocationID`; None when it does not fit."""
+    if not 0 <= bus <= 255 or not 1 <= len(ports) <= MAX_LEVELS:
+        return None
+    if any(not 1 <= port <= 15 for port in ports):
         return None
     packed = bus << 24
     for level, port in enumerate(ports):

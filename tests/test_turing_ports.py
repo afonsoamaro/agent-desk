@@ -2,7 +2,6 @@
 
 import dataclasses
 import logging
-from dataclasses import dataclass
 
 import pytest
 
@@ -19,16 +18,7 @@ from agent_desk.displays.turing.ports import (
     location_from_pyserial,
 )
 from agent_desk.i18n import t
-
-
-@dataclass(frozen=True)
-class Port:
-    device: str = "/dev/cu.usbmodemUSB35INCHIPSV21"
-    vid: int | None = VENDOR_ID
-    pid: int | None = PRODUCT_ID
-    serial_number: str | None = SERIAL
-    location: str | None = "20-2.1"
-    product: str | None = "USB35INCHIPSV2"
+from tests.turing_helpers import FakePort as Port
 
 
 def _present(*ports: Port) -> list[Present]:
