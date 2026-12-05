@@ -53,6 +53,20 @@ Run on 2026-12-04, macOS 27.2 on Apple Silicon, screen on a USB-A port, the owne
 - **Exclusive access comes from the OS:** while the serial port is open, claiming the data interface is refused (`Access denied`); while the interface is claimed, opening the serial port is refused (`Resource busy`). libusb 1.0.30 from Homebrew was found by pyusb with no environment variable, and pyusb's bus and port numbers (bus 1, ports `(1,)`) match pyserial's location `1-1`.
 - **Branch:** none of A, B or C as written. The owner chose to revise the plan to raw USB on macOS (branch D below); the plan sections that change say so.
 
+## Manual check
+
+Run on 2026-12-05, macOS 27.2 on Apple Silicon, screen directly on a USB-A port, the owner at the desk. A throwaway daemon from this branch, with a temporary config, data dir and runtime dir and the web port at 4238; the installed service was left alone.
+
+- `python -m agent_desk.displays.turing` listed the screen (`1a86:5722`, `UsbMonitor`, `available`, experimental note) and wrote nothing. `agent-desk devices` showed it `available`, then `selected` once the temporary config selected it.
+- `agent-desk run` connected over raw USB ("hello not answered", then "turing display connected") and printed the experimental message once, in pt-BR. The idle frame came out clean in landscape with the plug on top (rotation 0 is that mounting).
+- **Found here, fixed here:** the first fake request drew as a staircase: a partial window whose rows came out shifted block by block. The USB transport cut the pixels into chunks of whole rows, so a window of any width other than 320 ended each transfer in a short packet in the middle of the bitmap, and the panel lost its place at each one. The spike never hit it: its partial windows each fit one transfer. Chunks on USB are now whole 64-byte packets (16,384 bytes) with only the last one short, as the spike sent whole frames; the serial transport keeps whole rows. After the fix the request and the countdown strip updates render clean. Tests pin it (`packet_chunks`, a 33 px window over a USB fake).
+- With the daemon holding the screen, opening the serial port from another process was refused (`SerialException`, errno 16).
+- Unplug and replug while running: "disconnected", then "connected", the request came back whole and clean, the experimental message did not repeat, the virtual display page kept answering and the hook got its answer.
+- Stopping the daemon dimmed the screen ("disconnected" after the dim).
+- `--series` after a power cycle, direct connection: all 13 patterns matched their descriptions (owner's judgment).
+- Graduation criterion: point 1 is met for the direct connection only; through a hub and the 30-minute live run (point 2) are still to do, so the macOS label stays.
+- Linux and Windows: no machine at hand; still "not yet verified on hardware".
+
 ---
 
 # Implementation Plan

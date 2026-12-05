@@ -20,6 +20,7 @@ from agent_desk.displays.turing.protocol import (
     bitmap_header,
     brightness,
     hello,
+    packet_chunks,
     rgb565,
     row_chunks,
 )
@@ -38,6 +39,7 @@ class Transport(Protocol):
     """Bytes to and from one screen. Every failure raises `LinkError`."""
 
     chunk_bytes: int
+    packet_bytes: int | None  # USB: chunks are whole packets; None: chunks are whole rows
 
     def write(self, data: bytes) -> None: ...
 
@@ -79,7 +81,12 @@ class TuringLink:
         self._pace()
         self._transport.write(header)
         row = (right - left) * BYTES_PER_PIXEL
-        for chunk in row_chunks(payload, row, self._transport.chunk_bytes):
+        size, packet = self._transport.chunk_bytes, self._transport.packet_bytes
+        if packet is None:
+            chunks = row_chunks(payload, row, size)
+        else:
+            chunks = packet_chunks(payload, size, packet)
+        for chunk in chunks:
             self._transport.write(chunk)
         self._last_end = self._monotonic()
 

@@ -66,8 +66,11 @@ class FakePort:
 class FakeTransport:
     """Records every write. `fail_after(n)` raises `LinkError` once n bytes went through."""
 
-    def __init__(self, chunk_bytes: int = 2560, reply: bytes = b"") -> None:
+    def __init__(
+        self, chunk_bytes: int = 2560, reply: bytes = b"", packet_bytes: int | None = None
+    ) -> None:
         self.chunk_bytes = chunk_bytes
+        self.packet_bytes = packet_bytes
         self.writes: list[bytes] = []
         self.closed = 0
         self.reply = reply

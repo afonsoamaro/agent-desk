@@ -16,7 +16,7 @@ from agent_desk.displays.turing import create_driver
 from agent_desk.displays.turing.display import DisplayGone, TuringDisplay
 from agent_desk.displays.turing.driver import POLL_INTERVAL, TuringDriver
 from agent_desk.displays.turing.geometry import native_box
-from agent_desk.displays.turing.link import MIN_GAP, LinkError
+from agent_desk.displays.turing.link import MIN_GAP, LinkError, TuringLink
 from agent_desk.displays.turing.ports import PRODUCT_ID, SERIAL, VENDOR_ID
 from agent_desk.displays.turing.protocol import (
     DISPLAY_BITMAP,
@@ -188,6 +188,20 @@ def test_transfers_are_paced_and_cut_in_whole_rows() -> None:
     for chunk in rig.opener.last.writes[3:]:
         if len(chunk) != 6:
             assert len(chunk) % row == 0
+
+
+def test_a_partial_window_over_usb_is_cut_in_whole_packets() -> None:
+    # the staircase seen on the screen: chunks of whole rows of an odd-width window ended in
+    # short packets mid-bitmap, and the panel lost its place at each one
+    link = TuringLink(FakeTransport(chunk_bytes=16384, packet_bytes=64), sleep=lambda _: None)
+    native = Image.new("RGB", (320, 480), (1, 2, 3))
+    link.send(native, (7, 0, 40, 300))  # 33 px wide: a row is 66 bytes
+    transport = link._transport
+    assert isinstance(transport, FakeTransport)
+    header, *chunks = transport.writes
+    assert len(header) == 6
+    assert [len(c) for c in chunks] == [16384, 33 * 300 * 2 - 16384]
+    assert all(len(c) % 64 == 0 for c in chunks[:-1])
 
 
 def test_a_late_transfer_is_not_delayed() -> None:

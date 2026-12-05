@@ -28,7 +28,8 @@ USB_PLATFORMS = frozenset({"darwin"})
 CDC_DATA_CLASS = 10
 BULK = 2
 DIRECTION_IN = 0x80
-USB_CHUNK = 16384
+USB_CHUNK = 16384  # 256 full-speed packets
+USB_PACKET = 64
 SERIAL_CHUNK = 2560
 TIMEOUT = 2.0
 BAUD = 115200
@@ -130,6 +131,7 @@ class UsbTransport:
         timeout: float,
     ) -> None:
         self.chunk_bytes = USB_CHUNK
+        self.packet_bytes: int | None = USB_PACKET
         self._api = api
         self._device = device
         self._interface = interface
@@ -233,6 +235,7 @@ class SerialTransport:
 
     def __init__(self, port: SerialLike) -> None:
         self.chunk_bytes = SERIAL_CHUNK
+        self.packet_bytes: int | None = None
         self._port = port
         self._closed = False
 

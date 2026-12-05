@@ -95,6 +95,17 @@ def rgb565(image: Image.Image) -> bytes:
     return packed.astype("<u2").tobytes()
 
 
+def packet_chunks(payload: bytes, chunk_bytes: int, packet: int) -> Sequence[bytes]:
+    """The payload cut into chunks that are whole USB packets; only the last may be short.
+
+    On raw USB a transfer that ends in a short packet makes the panel lose its place in the
+    window: a partial window whose chunks were not packet-aligned drew as a staircase.
+    """
+    if chunk_bytes < packet or chunk_bytes % packet:
+        raise ValueError("chunk is not whole packets")
+    return [payload[i : i + chunk_bytes] for i in range(0, len(payload), chunk_bytes)]
+
+
 def row_chunks(payload: bytes, row_bytes: int, chunk_bytes: int) -> Sequence[bytes]:
     """The payload cut into chunks of whole rows: as many as fit in `chunk_bytes`, at least one."""
     if row_bytes <= 0 or len(payload) % row_bytes:

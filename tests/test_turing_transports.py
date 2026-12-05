@@ -131,7 +131,7 @@ def test_usb_claims_the_data_interface_and_never_detaches_the_driver() -> None:
     assert api.asked == [(VENDOR_ID, PRODUCT_ID)]
     assert api.claimed == [(id(device), 1)]  # paired: the claim is made...
     assert device.detached == []  # ...and the kernel driver is left alone
-    assert transport.chunk_bytes == USB_CHUNK
+    assert (transport.chunk_bytes, transport.packet_bytes) == (USB_CHUNK, 64)
 
 
 def test_usb_picks_the_screen_by_serial_and_location() -> None:
@@ -268,7 +268,7 @@ def test_serial_opens_with_the_mit_settings_exclusively() -> None:
     )
     assert port.calls == ["open", "reset_input", "reset_output"]
     assert slept == [0.1]
-    assert transport.chunk_bytes == SERIAL_CHUNK
+    assert (transport.chunk_bytes, transport.packet_bytes) == (SERIAL_CHUNK, None)
 
 
 def test_serial_flushes_after_each_write() -> None:

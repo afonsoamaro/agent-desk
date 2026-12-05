@@ -14,6 +14,7 @@ from agent_desk.displays.turing.protocol import (
     brightness,
     command,
     hello,
+    packet_chunks,
     rgb565,
     row_chunks,
 )
@@ -152,3 +153,16 @@ def test_headers_round_trip_through_the_decoder() -> None:
         pixels = bytes((right - left) * (bottom - top) * 2)
         ((opcode, decoded, payload),) = decode_stream(bitmap_header(box) + pixels)
         assert (opcode, decoded, len(payload)) == (DISPLAY_BITMAP, box, len(pixels))
+
+
+def test_usb_chunks_are_whole_packets_and_only_the_last_is_short() -> None:
+    payload = bytes(range(256)) * 80
+    chunks = packet_chunks(payload[:19800], 16384, 64)
+    assert [len(c) for c in chunks] == [16384, 3416]
+    assert b"".join(chunks) == payload[:19800]
+
+
+@pytest.mark.parametrize("chunk", [0, 63, 100, 16383])
+def test_a_usb_chunk_that_is_not_whole_packets_is_refused(chunk: int) -> None:
+    with pytest.raises(ValueError):
+        packet_chunks(bytes(1000), chunk, 64)
