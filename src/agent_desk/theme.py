@@ -88,6 +88,20 @@ DARK = Palette(
 
 _PALETTES: dict[Mode, Palette] = {"light": LIGHT, "dark": DARK}
 
+
+@dataclass(frozen=True, slots=True)
+class Calibration:
+    """Pure colors for the screen test patterns. Diagnostic only: no view uses them."""
+
+    red: str = "#ff0000"
+    green: str = "#00ff00"
+    blue: str = "#0000ff"
+    white: str = "#ffffff"
+    black: str = "#000000"
+
+
+CALIBRATION = Calibration()
+
 _FONT_FILES: dict[Weight, str] = {
     "regular": "JetBrainsMono-Regular.ttf",
     "bold": "JetBrainsMono-Bold.ttf",
