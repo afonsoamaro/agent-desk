@@ -1,0 +1,35 @@
+{
+  "issue": "FN-19",
+  "verdict": "approved",
+  "score": 97,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 24,
+    "tests": 19,
+    "security": 15,
+    "reuse": 15,
+    "architecture": 10,
+    "guidelines": 10,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 4.81,
+    "verification_usd": 2.33,
+    "total_usd": 7.13
+  },
+  "time": {
+    "wall_clock_min": 753,
+    "active_min": 53
+  },
+  "interactions": {
+    "user_messages": 2
+  },
+  "notes": "Test-only change: one autouse fixture pins AGENT_DESK_LOCALE=en, three tests cover the real lookup, five redundant pins removed, no change to src. Measured before planning that the pin alone turns the suite green under pt_BR. Mutation pass 4/4 in two rounds: the first found a new test that leaned on the machine's LANG. Full suite green under pt_BR, es_ES, en_US and LANG=en with LC_ALL=pt_BR; check green with no override. The verifier's full runs under load hit unrelated timing tests (ch57x Ctrl+C, setup console, providers loop), also on main."
+}
