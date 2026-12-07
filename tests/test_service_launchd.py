@@ -377,7 +377,6 @@ def test_the_cli_is_unsupported_off_macos(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setenv("AGENT_DESK_LOCALE", "en")
     assert cli.main(["service", "status"]) == 2
     assert "only available on macOS" in capsys.readouterr().err
 

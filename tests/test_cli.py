@@ -100,7 +100,6 @@ def test_setup_without_a_terminal_exits_1_and_writes_nothing(
 
     config_file = tmp_path / "config.toml"
     monkeypatch.setenv("AGENT_DESK_CONFIG", str(config_file))
-    monkeypatch.setenv("AGENT_DESK_LOCALE", "en")
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     assert main(["setup"]) == 1
     assert "needs a terminal" in capsys.readouterr().out

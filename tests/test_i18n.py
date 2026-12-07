@@ -1,4 +1,5 @@
 import json
+import locale
 import re
 from importlib.resources import files
 
@@ -71,6 +72,28 @@ def test_unknown_locale_and_key_fall_back() -> None:
 )
 def test_resolve_locale(env: dict[str, str], expected: str) -> None:
     assert resolve_locale(env) == expected
+
+
+def test_with_nothing_set_the_process_locale_decides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT_DESK_LOCALE", raising=False)
+    monkeypatch.setenv("LANG", "en_US.UTF-8")  # only the process locale can say pt-BR
+    monkeypatch.setattr(locale, "getlocale", lambda *a: ("pt_BR", "UTF-8"))
+    assert resolve_locale() == "pt-BR"
+    assert t("devices.count", count=2) == t("devices.count", "pt-BR", count=2)
+    assert t("devices.count", count=2) != t("devices.count", "en", count=2)
+
+
+def test_with_no_process_locale_lang_decides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGENT_DESK_LOCALE", raising=False)
+    monkeypatch.setattr(locale, "getlocale", lambda *a: (None, None))
+    monkeypatch.setenv("LANG", "es_ES.UTF-8")
+    assert resolve_locale() == "es"
+
+
+def test_the_suite_is_pinned_to_english(monkeypatch: pytest.MonkeyPatch) -> None:
+    # tests/conftest.py sets AGENT_DESK_LOCALE=en, which wins over the process locale.
+    monkeypatch.setattr(locale, "getlocale", lambda *a: ("pt_BR", "UTF-8"))
+    assert resolve_locale() == "en"
 
 
 def test_no_placeholder_is_named_like_a_parameter_of_t() -> None:

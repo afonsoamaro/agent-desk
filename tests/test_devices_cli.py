@@ -14,10 +14,9 @@ def _ep(name: str, target: str, group: str = INPUTS) -> EntryPoint:
 
 
 @pytest.fixture(autouse=True)
-def _english_and_no_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def _no_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path / "config.toml"
     monkeypatch.setenv("AGENT_DESK_CONFIG", str(path))
-    monkeypatch.setenv("AGENT_DESK_LOCALE", "en")
     return path
 
 
