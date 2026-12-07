@@ -217,7 +217,6 @@ class _Browser:
 def home(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     with short_dir() as base:
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(base))
-        monkeypatch.setenv("AGENT_DESK_LOCALE", "en")
         yield base
 
 

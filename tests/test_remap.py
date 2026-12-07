@@ -517,7 +517,6 @@ def test_default_deps_find_the_tool_and_judge_it(tmp_path: Path) -> None:
 def _cli(monkeypatch: pytest.MonkeyPatch, rig: Rig, stdin: str) -> None:
     monkeypatch.setattr(remap, "default_deps", lambda env: rig.deps())
     monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
-    monkeypatch.setenv("AGENT_DESK_LOCALE", "en")
 
 
 def test_the_cli_dry_run_exits_zero_and_writes_nothing(
