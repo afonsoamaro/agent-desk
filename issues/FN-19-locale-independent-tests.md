@@ -126,3 +126,8 @@ The cause is the same in all three: when nothing is passed, `i18n.resolve_locale
 
 ## Checkpoint
 - `Checkpoint: nao`
+
+## Delivery notes
+- Done as planned: `tests/conftest.py` pins `AGENT_DESK_LOCALE=en`, three new tests in `tests/test_i18n.py` cover the process-locale branch, the `LANG` fallback and the pin, and the five redundant `en` pins are gone. No change to `src/`.
+- The mutation pass found a flaw in the first version of `test_with_nothing_set_the_process_locale_decides`: it removed `AGENT_DESK_LOCALE` but left the machine's `LANG`, so under `LANG=pt_BR.UTF-8` the result was `pt-BR` even with `getlocale` ignored. The test now sets `LANG=en_US.UTF-8`, and all four mutants are killed.
+- Full suite: `pt_BR.UTF-8` 3112 passed and 1 skipped (the load-guarded timing test in `tests/test_hook.py`, the machine was busy on that run), `es_ES.UTF-8` 3113 passed, `en_US.UTF-8` 3113 passed, `LANG=en_US.UTF-8 LC_ALL=pt_BR.UTF-8` 3113 passed. `check` with no override from a `pt_BR.UTF-8` terminal is green.
