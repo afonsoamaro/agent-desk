@@ -11,6 +11,7 @@ from typing import TextIO
 
 import pytest
 
+from agent_desk import console as console_module
 from agent_desk.console import (
     Pressed,
     SetupConsole,
@@ -37,6 +38,7 @@ class FakeListener:
     def __init__(self) -> None:
         self._q: queue.Queue[Press] = queue.Queue()
         self.polls = 0
+        self.taken = threading.Event()  # set once a press has been handed out
 
     def later(self, item: Press, delay: float = 0.0) -> None:
         timer = threading.Timer(delay, self._q.put, (item,))
@@ -46,9 +48,11 @@ class FakeListener:
     def next_press(self, timeout: float) -> Press | None:
         self.polls += 1
         try:
-            return self._q.get(timeout=timeout)
+            item = self._q.get(timeout=timeout)
         except queue.Empty:
             return None
+        self.taken.set()
+        return item
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +70,21 @@ def pipe() -> Iterator[tuple[TextIO, int]]:
     finally:
         reader.close()
         os.close(w)
+
+
+@pytest.fixture
+def terminal() -> Iterator[tuple[TextIO, int]]:
+    """A pty, as setup runs on: canonical mode hands over one line per read, like a terminal."""
+    if sys.platform == "win32":
+        pytest.skip("needs a POSIX pty")
+    controller, term = os.openpty()
+    reader = os.fdopen(term, "r", encoding="utf-8", closefd=False)
+    try:
+        yield reader, controller
+    finally:
+        reader.close()
+        os.close(controller)
+        os.close(term)
 
 
 _timers: list[threading.Timer] = []
@@ -168,16 +187,37 @@ def test_end_of_input_raises() -> None:
 
 
 def test_a_line_of_only_pad_bytes_right_after_an_ignored_press_is_not_an_answer(
-    pipe: tuple[TextIO, int],
+    terminal: tuple[TextIO, int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    reader, w = pipe
+    # Ordered by events, not by time: the pad's line lands after the discard that follows the
+    # press, and "right after" is wide enough that a slow machine still counts as right after.
+    reader, controller = terminal
+    monkeypatch.setattr(TerminalConsole, "STRAY", 30.0)
     listener = FakeListener()
+    flushed = threading.Event()
+    discard = console_module._discard_pending
+
+    def spy(stream: TextIO) -> None:
+        discard(stream)
+        if listener.taken.is_set():
+            flushed.set()
+
+    monkeypatch.setattr(console_module, "_discard_pending", spy)
+
+    def pad_then_person() -> None:
+        if flushed.wait(10):
+            os.write(controller, b"\x1b[1;2P\nyes\n")
+
+    writer = threading.Thread(target=pad_then_person)
+    writer.start()
     listener.later(press("key3"))  # not an answer here, and it typed ESC [1;2P
-    write_later(w, "\x1b[1;2P\n", 0.05)
-    write_later(w, "yes\n", 0.15)
-    answer = TerminalConsole(reader, io.StringIO(), "en").await_answer(
-        "Screen?", listener, YES_NO, 2.0
-    )
+    try:
+        answer = TerminalConsole(reader, io.StringIO(), "en").await_answer(
+            "Screen?", listener, YES_NO, 20.0
+        )
+    finally:
+        writer.join(15)
+    assert flushed.is_set(), "the console never discarded after the press"
     assert answer == Typed("yes")
 
 

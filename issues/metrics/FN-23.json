@@ -1,0 +1,35 @@
+{
+  "issue": "FN-23",
+  "verdict": "approved",
+  "score": 93,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 23,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 3
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 9.65,
+    "verification_usd": 0.69,
+    "total_usd": 10.34
+  },
+  "time": {
+    "wall_clock_min": 1113,
+    "active_min": 45
+  },
+  "interactions": {
+    "user_messages": 7
+  },
+  "notes": "Test-only change. The three flaky tests are ordered by events (marker files and a real SIGINT, a pty with a discard spy, gaps between reads), every await in the source hub tests goes through a bounded helper, and faulthandler_timeout makes a future CI hang print its stacks. The CI hang did not reproduce locally (30 of 30 under load). Stress: 20 of 20 for the three tests with a parallel suite, 0 failed in six concurrent suites. Mutations 4 of 4. One deviation, documented: the Ctrl+C test installs Python's SIGINT handler, because a suite started with & inherits SIGINT ignored. The wall clock includes the overnight gap since the branch claim."
+}
