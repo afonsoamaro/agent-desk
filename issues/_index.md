@@ -46,7 +46,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-20 | Block the pad's keys before they reach the focused app | todo | FN-08, FN-09 |
 | FN-21 | A liveness probe is not an off-contract request | todo | FN-04, FN-10 |
 | FN-22 | Reserved area: keep information off a damaged part of the screen | todo | FN-06, FN-10, FN-14 |
-| FN-23 | Timing tests that fail or hang on a loaded machine | planned | FN-19 |
+| FN-23 | Timing tests that fail or hang on a loaded machine | done | FN-19 |
 | FN-99 | Finishing and opening the repository (security) | planned | all |
 
 ## First usable milestone
