@@ -34,6 +34,7 @@ from tests.plugins.sources import (
     WrongLoopSource,
     broken_factory,
 )
+from tests.timing_helpers import bounded
 
 FAST = SourceLimits(
     call_timeout=5.0,
@@ -105,7 +106,7 @@ async def harness(
         try:
             yield h
         finally:
-            await hub.stop()
+            await bounded(hub.stop(), "hub stop")
 
 
 async def until(check: Callable[[], object], what: str, timeout: float = 3.0) -> None:
@@ -210,8 +211,8 @@ def test_an_accepted_allow_decides_by_source_and_logs_the_name() -> None:
         async with harness([spec("phone", good)]) as h:
             pending = h.add()
             ticket = await shown(h, good, 1, "phone")
-            assert await good.answer_later(ticket, "allow") == "accepted"
-            decision = await pending.future
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "accepted"
+            decision = await bounded(pending.future, "decision")
             assert decision is not None
             assert (decision.behavior, decision.by) == ("allow", "source")
             assert decision.updated_permissions is None
@@ -229,8 +230,11 @@ def test_a_deny_carries_its_message_to_the_decision_and_not_to_the_log() -> None
         async with harness([spec("phone", good)]) as h:
             pending = h.add()
             ticket = await shown(h, good, 1, "phone")
-            assert await good.answer_later(ticket, "deny", LONG_MESSAGE) == "accepted"
-            decision = await pending.future
+            assert (
+                await bounded(good.answer_later(ticket, "deny", LONG_MESSAGE), "answer")
+                == "accepted"
+            )
+            decision = await bounded(pending.future, "decision")
             assert decision is not None and decision.message == LONG_MESSAGE
             assert LONG_MESSAGE not in json.dumps(h.lines())
 
@@ -245,7 +249,7 @@ def test_another_source_learns_the_ending_without_the_winner_name() -> None:
             ticket_a = await shown(h, a, 1, "alpha")
             ticket_b = await shown(h, b, 1, "beta")
             assert ticket_a != ticket_b
-            assert await a.answer_later(ticket_a, "allow") == "accepted"
+            assert await bounded(a.answer_later(ticket_a, "allow"), "answer") == "accepted"
             await until(lambda: b.resolved, "beta told")
             assert b.resolved == [SourceResolved(ticket_b, "allow", "source", False)]
             assert "alpha" not in repr(b.resolved)
@@ -260,7 +264,7 @@ def test_tickets_are_per_source() -> None:
             pending = h.add()
             ticket_a = await shown(h, a, 1, "alpha")
             await shown(h, b, 1, "beta")
-            assert await b.answer_later(ticket_a, "allow") == "unknown"
+            assert await bounded(b.answer_later(ticket_a, "allow"), "answer") == "unknown"
             assert not pending.future.done()
             line = h.lines()[-1]
             assert (line["reason"], line["source"], line["session_id"]) == (
@@ -278,7 +282,7 @@ def test_a_made_up_ticket_is_unknown_and_logged() -> None:
         async with harness([spec("good", good)]) as h:
             h.add()
             await shown(h, good, 1)
-            assert await good.answer_later("f" * 32, "deny") == "unknown"
+            assert await bounded(good.answer_later("f" * 32, "deny"), "answer") == "unknown"
             assert h.lines()[-1]["reason"] == "unknown_key"
 
     run(body)
@@ -290,8 +294,8 @@ def test_a_second_answer_to_one_ticket_is_late() -> None:
         async with harness([spec("good", good)]) as h:
             h.add()
             ticket = await shown(h, good, 1)
-            assert await good.answer_later(ticket, "allow") == "accepted"
-            assert await good.answer_later(ticket, "deny") == "late"
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "accepted"
+            assert await bounded(good.answer_later(ticket, "deny"), "answer") == "late"
             reasons = [(x["reason"], x["source"]) for x in h.lines()]
             assert reasons == [("decided", "good"), ("late", "good")]
 
@@ -305,7 +309,7 @@ def test_an_answer_after_the_console_is_late_and_logged() -> None:
             pending = h.add()
             ticket = await shown(h, good, 1)
             assert h.console(pending) == "decided"
-            assert await good.answer_later(ticket, "deny") == "late"
+            assert await bounded(good.answer_later(ticket, "deny"), "answer") == "late"
             late = h.lines()[-1]
             assert (late["reason"], late["by"], late["source"]) == ("late", "source", "good")
             assert late["session_id"] == "session-1"
@@ -327,7 +331,7 @@ def test_the_console_and_a_source_race_and_exactly_one_wins_every_round() -> Non
                 else:
                     console = h.console(pending)
                     answer = good.answer_later(ticket, "deny")
-                result = await answer
+                result = await bounded(answer, "answer")
                 lines = h.lines()[before:]
                 reasons = sorted(x["reason"] for x in lines)
                 assert reasons == ["decided", "late"], f"round {round_}: {reasons}"
@@ -358,11 +362,11 @@ def test_allow_on_a_cut_request_is_incomplete_and_deny_is_accepted() -> None:
             pending = h.add("one\ntwo\nthree")
             ticket = await shown(h, good, 1)
             assert good.requests[0].complete is False
-            assert await good.answer_later(ticket, "allow") == "incomplete"
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "incomplete"
             assert not pending.future.done()
             assert h.lines()[-1]["reason"] == "incomplete_detail"
-            assert await good.answer_later(ticket, "deny") == "accepted"
-            decision = await pending.future
+            assert await bounded(good.answer_later(ticket, "deny"), "answer") == "accepted"
+            decision = await bounded(pending.future, "decision")
             assert decision is not None and decision.behavior == "deny"
 
     run(body)
@@ -376,7 +380,9 @@ def test_an_observing_source_sees_requests_and_every_answer_is_read_only() -> No
             ticket = await shown(h, watcher, 1, "watch")
             assert watcher.requests[0].body == ("make deploy",)
             for behavior in ("allow", "deny"):
-                assert await watcher.answer_later(ticket, behavior) == "read_only"
+                assert (
+                    await bounded(watcher.answer_later(ticket, behavior), "answer") == "read_only"
+                )
             assert not pending.future.done()
             assert [x["reason"] for x in h.lines()] == ["read_only", "read_only"]
 
@@ -403,7 +409,9 @@ def test_every_bad_shape_is_invalid_and_logged_without_the_message(
         async with harness([spec("good", good)]) as h:
             pending = h.add()
             ticket = await shown(h, good, 1)
-            assert await good.answer_later(ticket, behavior, message) == "invalid"
+            assert (
+                await bounded(good.answer_later(ticket, behavior, message), "answer") == "invalid"
+            )
             assert not pending.future.done()
             line = h.lines()[-1]
             assert (line["reason"], line["source"]) == ("invalid_answer", "good")
@@ -420,7 +428,7 @@ def test_a_bad_ticket_is_invalid(ticket: object) -> None:
         async with harness([spec("good", good)]) as h:
             h.add()
             await shown(h, good, 1)
-            assert await good.answer_later(ticket, "allow") == "invalid"
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "invalid"
             assert h.lines()[-1]["reason"] == "invalid_answer"
 
     run(body)
@@ -432,7 +440,9 @@ def test_answer_from_another_loop_raises_there_and_decides_nothing() -> None:
         async with harness([spec("wrong", wrong)]) as h:
             pending = h.add()
             ticket = await shown(h, wrong, 1, "wrong")
-            error = await asyncio.to_thread(wrong.answer_elsewhere, ticket)
+            error = await bounded(
+                asyncio.to_thread(wrong.answer_elsewhere, ticket), "answer elsewhere"
+            )
             assert isinstance(error, RuntimeError)
             assert not pending.future.done() and h.lines() == []
 
@@ -455,8 +465,8 @@ def test_a_flood_is_rate_limited_and_disables_the_source_and_spares_the_others()
             assert len([x for x in h.lines() if x["source"] == "flood"]) <= 6
             pending = h.add("after the flood")
             ticket = await shown(h, good, 2)
-            assert await good.answer_later(ticket, "allow") == "accepted"
-            assert (await pending.future) is not None
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "accepted"
+            assert (await bounded(pending.future, "decision")) is not None
 
     run(body)
 
@@ -492,7 +502,7 @@ def test_a_raising_call_revokes_its_ticket() -> None:
             await until(lambda: raising.requests, "shown")
             ticket = raising.requests[0].ticket
             await until(lambda: ticket not in h.tickets("raising"), "revoked")
-            assert await raising.answer_later(ticket, "allow") == "unknown"
+            assert await bounded(raising.answer_later(ticket, "allow"), "answer") == "unknown"
             assert not pending.future.done()
 
     run(body)
@@ -508,8 +518,8 @@ def test_a_slow_async_source_times_out_and_is_disabled_and_the_good_one_keeps_wo
             assert ("slow", "disabled", "failures") in h.statuses
             pending = h.add("still answered")
             ticket = await shown(h, good, 4)
-            assert await good.answer_later(ticket, "allow") == "accepted"
-            assert (await pending.future) is not None
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "accepted"
+            assert (await bounded(pending.future, "decision")) is not None
 
     run(body)
 
@@ -522,8 +532,8 @@ def test_a_blocked_source_is_disabled_as_hung_and_the_good_one_keeps_working() -
             await until(blocking.entered.is_set, "blocked")
             pending = h.add("next")
             ticket = await shown(h, good, 2)
-            assert await good.answer_later(ticket, "allow") == "accepted"
-            assert (await pending.future) is not None
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "accepted"
+            assert (await bounded(pending.future, "decision")) is not None
             await until(lambda: h.hub.state("blocked") == "disabled", "hung", 5.0)
             assert ("blocked", "disabled", "hung") in h.statuses
             blocking.release.set()
@@ -566,7 +576,7 @@ def test_disable_revokes_before_stop_so_a_racing_answer_never_lands() -> None:
             ticket = await shown(h, good, 1)
             h.hub.apply([], [])  # removed: revoked at once
             assert h.tickets("good") == {}
-            assert await good.answer_later(ticket, "allow") == "disabled"
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "disabled"
             assert not pending.future.done()
             await until(lambda: good.stopped, "stopped")
             assert ("good", "disabled", "removed") in h.statuses
@@ -584,7 +594,7 @@ def test_moving_a_source_to_observe_makes_its_next_answer_read_only() -> None:
             pending = h.add()
             ticket = await shown(h, good, 1)
             h.hub.apply([], ["good"])
-            assert await good.answer_later(ticket, "allow") == "read_only"
+            assert await bounded(good.answer_later(ticket, "allow"), "answer") == "read_only"
             assert not pending.future.done()
 
     run(body)
@@ -613,7 +623,7 @@ def test_stop_returns_in_time_with_a_hung_stop() -> None:
         async with harness([spec("hung", hung), spec("good", good)]) as h:
             await until(lambda: h.hub.state("good") == "running", "running")
             started = time.monotonic()
-            await h.hub.stop()
+            await bounded(h.hub.stop(), "hub stop")
             assert time.monotonic() - started < FAST.stop_timeout + 1.5
             assert good.stopped
 
@@ -626,13 +636,15 @@ def test_after_stop_no_answer_lands_and_no_ending_is_told() -> None:
         async with harness([spec("good", good)]) as h:
             pending = h.add()
             ticket = await shown(h, good, 1)
-            await h.hub.stop()
+            await bounded(h.hub.stop(), "hub stop")
             source = h.hub._sources["good"]
-            assert await h.hub.verdict(source, ticket, "allow", None) == "disabled"
+            assert (
+                await bounded(h.hub.verdict(source, ticket, "allow", None), "verdict") == "disabled"
+            )
             assert good.loop is not None and good.loop.is_closed()  # nothing can even be sent
             h.queue.shutdown()
             await asyncio.sleep(0.05)
-            assert good.resolved == [] and (await pending.future) is None
+            assert good.resolved == [] and (await bounded(pending.future, "decision")) is None
 
     run(body)
 
@@ -731,7 +743,9 @@ def test_answers_waiting_for_a_verdict_are_capped() -> None:
             await shown(h, good, 1)
             answers = [good.answer_later("f" * 32, "deny") for _ in range(5)]
             time.sleep(0.5)  # hold the daemon loop: every answer is waiting for its verdict
-            results = sorted(await asyncio.gather(*answers))
+            results = sorted(
+                await bounded(asyncio.gather(*answers), "capped answers", timeout=20.0)
+            )
             assert results == ["rate_limited"] * 3 + ["unknown"] * 2
 
     run(body)
@@ -745,9 +759,9 @@ def test_too_many_refused_answers_disable_a_source_as_flood() -> None:
             h.add()
             await shown(h, good, 1)
             for _ in range(5):
-                assert await good.answer_later("f" * 32, "deny") == "unknown"
+                assert await bounded(good.answer_later("f" * 32, "deny"), "answer") == "unknown"
             assert h.hub.state("good") == "running"
-            assert await good.answer_later("f" * 32, "deny") == "unknown"
+            assert await bounded(good.answer_later("f" * 32, "deny"), "answer") == "unknown"
             assert h.hub.state("good") == "disabled"
             assert ("good", "disabled", "flood") in h.statuses
             assert not any(event == "rate_limited" for _, event, _ in h.statuses)

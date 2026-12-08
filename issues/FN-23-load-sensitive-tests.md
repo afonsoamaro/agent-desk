@@ -170,3 +170,33 @@ Two suites at once: `uv run pytest -q -p no:cacheprovider > /tmp/fn23-a.txt 2>&1
 
 ## Checkpoint
 - `Checkpoint: nao`
+
+---
+
+# Delivery notes
+
+## Step 1: reproducing the hang
+`tests/test_source_hub.py` ran 30 times with `-o faulthandler_timeout=20` while a full suite looped in the background: 30 of 30 passed (5 to 10 s each), no stack dump. The hang did not reproduce on the Mac. Every await in the file now goes through `bounded()` (35 sites: 21 `answer_later`, 7 `pending.future`, the capped `gather`, a stored answer, 3 `hub.stop`, `to_thread` and `verdict`), and `faulthandler_timeout = 120` makes any future CI hang print every thread's stack.
+
+## What changed
+- `tests/timing_helpers.py`: `skip_when_loaded()` (moved from `tests/test_hook.py`, which now imports it) and `bounded()`.
+- `tests/test_setup_console.py`: the pad-bytes test runs on a pty, ordered by events (`FakeListener.taken`, a spy on `_discard_pending`), with `STRAY` widened to 30 s in that test only.
+- `tests/test_ch57x_tool.py`: the Ctrl+C test is ordered by marker files and sends a real SIGINT to the main thread. **Deviation from the plan:** the test also installs `signal.default_int_handler` for its duration and restores the previous one. The first stress round showed why: a suite started with `&` by a script inherits SIGINT ignored (`signal.getsignal` gives `1`), so no Ctrl+C arrives at all, and the test failed 3 of 3 times in the background suite while passing in the foreground one. That is deterministic, not load; the old `interrupt_main` version had the same blind spot.
+- `tests/test_providers.py`: the interval test proves the bound from the gaps between reads (every gap `>= interval - clock resolution`) after 4 reads, bounded.
+- No production code changed.
+
+## Stress results
+- The three tests, 20 runs with a full suite looping in parallel (command in the plan): `passed 20 of 20`.
+- Two full suites at once, 3 rounds, after the SIGINT fix: 3113 passed in all six suites, 0 failed.
+- Family: no other timing test failed in the six concurrent suites, so no other test was changed and no test besides `test_hook.py`'s uses the load guard.
+
+## Mutations (all killed)
+| Mutant | Result |
+|---|---|
+| `ProviderPoller.run` sleeps `0` instead of the interval | gap test fails |
+| `run_process` re-raises `KeyboardInterrupt` | the interrupt escapes, the run aborts (`no tests ran`) |
+| `STRAY = 0` in the pad-bytes test | fails with `Typed("")` |
+| `answer_later`'s coroutine awaits a never-set event | fails in 20 s with `timed out after 20s waiting for capped answers` (and 10 s for a plain answer), instead of hanging |
+
+## Found, out of scope
+- One of the six concurrent suites printed a `PytestUnraisableExceptionWarning`: an asyncio `_SelectorTransport` left open by an earlier test was collected during `tests/test_quota_indicator.py`. A warning, not a failure, and unrelated to timing.

@@ -3,8 +3,10 @@
 import asyncio
 import dataclasses
 import datetime
+import itertools
 import logging
 import threading
+import time
 from collections.abc import Mapping
 from importlib.metadata import EntryPoint
 
@@ -23,6 +25,7 @@ from agent_desk.core.usage import (
     check_usage,
 )
 from agent_desk.daemon.providers import ProviderPoller, Reading, resolve_provider
+from tests.timing_helpers import bounded
 
 NOW = datetime.datetime(2026, 11, 18, 12, tzinfo=datetime.UTC)
 GOOD = UsageData(
@@ -39,9 +42,11 @@ class FakeProvider:
         self.reads = 0
         self.closed = 0
         self.gate: threading.Event | None = None
+        self.read_at: list[float] = []
 
     def read(self, now: datetime.datetime) -> object:
         self.reads += 1
+        self.read_at.append(time.monotonic())
         if self.gate is not None:
             self.gate.wait(5)
         value = self.values.pop(0) if self.values else None
@@ -131,16 +136,27 @@ def test_a_timeout_keeps_the_value_and_the_next_tick_skips_while_the_read_runs(
 
 
 def test_the_loop_reads_at_most_once_per_interval() -> None:
+    # Proved by the gaps between reads, not by a count in a window, so a loaded machine that
+    # slows the loop down can't fail it. asyncio may fire a timer one clock tick early.
+    interval = 0.05
     provider = FakeProvider(*[GOOD] * 100)
-    p = ProviderPoller("usage", provider, check_usage, interval=0.05, timeout=1.0)
+    p = ProviderPoller("usage", provider, check_usage, interval=interval, timeout=1.0)
+
+    async def four_reads() -> None:
+        while provider.reads < 4:
+            await asyncio.sleep(0.01)
 
     async def go() -> None:
         p.start()
-        await asyncio.sleep(0.22)
-        await p.stop()
+        try:
+            await bounded(four_reads(), "4 reads")
+        finally:
+            await p.stop()
 
     asyncio.run(go())
-    assert 3 <= provider.reads <= 6
+    tick = time.get_clock_info("monotonic").resolution
+    gaps = [b - a for a, b in itertools.pairwise(provider.read_at)]
+    assert all(gap >= interval - tick for gap in gaps), gaps
 
 
 def test_stop_closes_the_provider_once() -> None:

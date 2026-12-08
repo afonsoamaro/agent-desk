@@ -22,6 +22,7 @@ from agent_desk.daemon import server
 from agent_desk.daemon.transport import UnixTransport, bind_unix_socket, prepare_runtime_dir
 from agent_desk.hook import run_hook
 from tests.daemon_helpers import RunningDaemon, short_dir
+from tests.timing_helpers import skip_when_loaded
 
 FIXTURES = Path(__file__).parent / "fixtures" / "claude"
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
@@ -75,10 +76,7 @@ def test_allow_deny_and_pass_produce_the_right_stdout(behavior: Behavior) -> Non
 
 
 def test_daemon_down_exits_0_with_empty_stdout_in_under_200_ms() -> None:
-    load = os.getloadavg()[0]
-    if load > 2 * (os.cpu_count() or 1):
-        # A timing assertion says nothing about the code when the machine is saturated.
-        pytest.skip(f"machine too busy for a timing test (load {load:.0f})")
+    skip_when_loaded()
     env = {**os.environ, "XDG_RUNTIME_DIR": "/tmp/ad-nobody-home"}
     durations: list[float] = []
     for _ in range(5):

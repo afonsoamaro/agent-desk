@@ -1,9 +1,10 @@
-import _thread
 import ast
 import os
+import signal
 import stat
 import sys
 import threading
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -102,14 +103,27 @@ def test_find_tool_without_a_path_finds_nothing() -> None:
     assert find_tool({"PATH": ""}) is None
 
 
-def _script(tmp_path: Path, code: int, *, sleep: float = 0.0) -> tuple[Path, Path]:
-    """An executable that records its argv, stdin and session id, then exits with `code`."""
+def _script(
+    tmp_path: Path, code: int, *, sleep: float = 0.0, wait_for_go: Path | None = None
+) -> tuple[Path, Path]:
+    """An executable that records its argv, stdin and session id, then exits with `code`.
+
+    With `wait_for_go`, it first writes `record.txt.started`, then waits (10 s at most) for that
+    file to exist before it reads its input: the test decides when the write ends.
+    """
     record = tmp_path / "record.txt"
     exe = tmp_path / "fake-tool"
+    wait = ""
+    if wait_for_go is not None:
+        wait = (
+            f"open({str(record) + '.started'!r}, 'w').close()\n"
+            "deadline = time.monotonic() + 10\n"
+            f"while not os.path.exists({str(wait_for_go)!r}) and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
+        )
     exe.write_text(
         f"#!{sys.executable}\n"
-        "import os, sys, time\n"
-        f"time.sleep({sleep})\n"
+        "import os, sys, time\n" + wait + f"time.sleep({sleep})\n"
         "data = sys.stdin.read()\n"
         f"open({str(record)!r}, 'w').write(repr((sys.argv[1:], data, os.getsid(0))))\n"
         "print('written')\n"
@@ -130,15 +144,43 @@ def test_the_production_runner_runs_the_tool_end_to_end(tmp_path: Path) -> None:
     assert sid != os.getsid(0)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
 def test_a_ctrl_c_during_the_write_lets_the_tool_finish(tmp_path: Path) -> None:
-    exe, record = _script(tmp_path, 0, sleep=0.6)
+    # Ordered by files, not by time: the Ctrl+C comes once the tool is running, and the tool ends
+    # only after the interrupt was handled. A real SIGINT on the main thread, as a terminal sends,
+    # wakes the wait the runner is blocked in.
+    go = tmp_path / "go"
+    exe, record = _script(tmp_path, 0, wait_for_go=go)
+    started = Path(f"{record}.started")
+    main = threading.main_thread().ident
+    assert main is not None
+    sent = threading.Event()
+
+    def ctrl_c() -> None:
+        deadline = time.monotonic() + 10
+        while not started.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        if started.exists():
+            sent.set()
+            signal.pthread_kill(main, signal.SIGINT)
+
     told: list[str] = []
-    timer = threading.Timer(0.2, _thread.interrupt_main)  # a Ctrl+C in this process
-    timer.start()
+
+    def on_interrupt() -> None:
+        told.append("wait")
+        go.touch()
+
+    # A process started in the background by a script inherits SIGINT ignored, and then no
+    # Ctrl+C arrives at all: the test installs Python's own handler, as a terminal session has.
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    watcher = threading.Thread(target=ctrl_c)
+    watcher.start()
     try:
-        result = Tool(exe).upload(YAML, on_interrupt=lambda: told.append("wait"))
+        result = Tool(exe).upload(YAML, on_interrupt=on_interrupt)
     finally:
-        timer.cancel()
+        watcher.join(15)
+        signal.signal(signal.SIGINT, previous)
+    assert sent.is_set(), "the tool never started"
     assert told == ["wait"]
     assert result.ok and result.interrupted
     argv, data, _ = ast.literal_eval(record.read_text())  # the tool ran to the end

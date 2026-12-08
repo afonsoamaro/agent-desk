@@ -69,3 +69,5 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A test still running after 2 minutes dumps every thread's stack, so a hang on CI names itself.
+faulthandler_timeout = 120
