@@ -178,7 +178,16 @@ A small USB screen sold as the Turing Smart Screen 3.5" (USB ids `1a86:5722`, se
 - **Plug it into a USB-A port** (directly, through a hub or through a C-to-A adapter) with an A-to-C cable. Over USB-C to USB-C it does not even power up.
 - **macOS needs libusb:** `brew install libusb`. On macOS the screen's serial port garbles frames (shifted and repeated lines) whatever the pacing, so the driver talks to the screen over raw USB instead: it claims the screen's data interface through libusb, with no root and without detaching Apple's driver. While the daemon holds the screen, macOS refuses its serial port to every other program, so nothing can interleave bytes with a frame. Without libusb the daemon says so once and keeps serving the virtual display; install it and replug the screen. It never falls back to the serial port on macOS. On Linux and Windows the driver uses the serial port (115200 baud, RTS/CTS, opened exclusively).
 - **It joins only by selection.** A screen that is merely plugged in is listed by `agent-desk devices` as `available` and never drawn on. Select it with `agent-desk setup` (which shows a test frame on it first) or with `[devices.display]` in the config. A display decides which requests a key can answer, so it has to be a deliberate choice. Every unit of this model reports the same serial: two of them are told apart only by `location`.
-- **Rotation.** `[display] rotation` is `0` for landscape (480x320, the default), `90` for portrait, and `180` and `270` for the same two upside down. The panel is portrait and frames are turned in software. A reload applies it at once.
+- **Rotation.** `[display] rotation` is `0` for landscape (480x320, the default), `90` for portrait, and `180` and `270` for the same two upside down. The panel is portrait and frames are turned in software. A reload applies it at once. Pick it by the side the USB plug comes out of:
+
+  | `rotation` | Orientation | USB plug |
+  |---|---|---|
+  | 0 | landscape | top |
+  | 180 | landscape, flipped | bottom |
+  | 90 | portrait | right |
+  | 270 | portrait, flipped | left |
+
+- **Reserved area.** A cheap panel can have a dead or stained spot. `[display.reserved]` names a corner of the glass to keep empty: `corner` (`top-left`, `top-right`, `bottom-left` or `bottom-right`) and its `width` and `height` in pixels, all three as the screen looks at `rotation = 0` (plug on top). They stay the same whatever the rotation, because the spot belongs to the glass: a blemish at the bottom-right with the plug on top is at the top-left at `180`, the bottom-left at `90` and the top-right at `270`, and every frame follows it. Each frame gives up the rows or the columns that hold the spot (whichever costs fewer pixels) and lays itself out in the rest, so nothing is painted over. The rest must stay at least 288x240 at every rotation, the room a request needs for its three key labels; a larger area is refused with a message naming `display.reserved`. A reload applies it at once with a whole frame, and `agent-desk setup` paints it in the warning color on the test frame of the configured screen, so you can see where it falls before saving. The virtual display never has one.
 - **What "shown" means here.** A key answers a request only once a display accepted a frame showing it. For this screen, accepted means the frame is queued on a live link: it reaches the glass within one transfer, about 0.2 s for a strip and up to about 2.4 s for a whole frame. When a write fails or the screen is unplugged, the display is dropped at once and keys stop answering what it showed. Unplugging and replugging is picked up within 2 s, without a restart.
 - **Stopping dims it.** When the daemon stops it sets the brightness to 0, so an approval frame never looks live afterwards.
 - **Experimental on macOS.** The daemon says so once per run, and the virtual display is the supported screen meanwhile. The label comes off when, on an Apple silicon Mac with the shipped driver, (1) the debug tool's `--series` matches every pattern's description after a power cycle, directly and through a hub; (2) a live `agent-desk run` of at least 30 minutes with requests arriving, strip updates, a view switch and one unplug and replug shows no garbled frame; and (3) both are recorded with the macOS version and the Mac model.
@@ -243,6 +252,11 @@ serial = "USB35INCHIPSV2"
 [display]
 rotation = 0                # 0, 90, 180 or 270
 
+[display.reserved]          # optional: a corner of the screen to keep empty, as seen at rotation 0
+corner = "bottom-right"     # top-left, top-right, bottom-left or bottom-right
+width = 60                  # pixels
+height = 40
+
 [bindings]                  # what a control acts as; a control left out acts as itself
 knob_press = "key3"
 key3 = "knob_press"
@@ -257,7 +271,7 @@ option = "value"
 - **Strict.** An unknown key anywhere is an error that names the key, and so is a wrong type or value. `[bindings]` must keep every control distinct: two controls that would act as the same input are refused, since both would then mean "allow". An unknown name in `views.enabled` is only a warning (a plugin may have been removed).
 - **Trusted file.** The config decides which device is read and what each control means, so it must be a regular file (not a symbolic link), owned by you and not writable by group or others. Anything else is refused with a message. When the tool writes it, it writes atomically with mode `0600`.
 - **Reload.** `agent-desk run` checks the file once a second. A valid edit applies at once; an invalid one is reported on stderr and the running settings stay as they were. If the file is invalid when the daemon starts, it runs with the defaults until the file is fixed.
-- **What a reload applies today.** The selected pad, the selected screen, `display.rotation` and `[bindings]`. `locale`, `views.enabled` and `[plugins]` are read and checked but not used yet: the parts that use them come later. `AGENT_DESK_LOCALE` and `AGENT_DESK_WEB_PORT` stay environment-only for now.
+- **What a reload applies today.** The selected pad, the selected screen, `display.rotation`, `[display.reserved]` and `[bindings]`. `locale`, `views.enabled` and `[plugins]` are read and checked but not used yet: the parts that use them come later. `AGENT_DESK_LOCALE` and `AGENT_DESK_WEB_PORT` stay environment-only for now.
 
 ## Usage view
 
@@ -314,7 +328,7 @@ If you already have one, keep it: `--pass` copies the payload through unchanged 
 The engine talks to three kinds of plugin through small contracts, so a new screen or a new pad never touches the queue.
 
 - **A view** (`agent_desk.views.contract.LiveView`) draws a frame for a given size from a read-only snapshot of the queue (`render`), says what each key does (`bindings`), turns an input into an action (`on_input`), says when it must take the screen (`wants_focus`) and summarises what its frame depends on (`state_key`, so the host draws again only when it changes). A view draws its own binding strip from `bindings`, so the strip and the keys cannot disagree. It never touches the queue: it returns an action (`Decide`, `AlwaysAllow`, `Defer`, `Step` or `Consumed`) and the view host is the only code that turns one into a decision. `AlwaysAllow` names one of the request's suggested rules by position and digest; the host sends its own copy of that suggestion, never anything the view built.
-- **A display** (`agent_desk.core.displays.Display`) has a size (already rotated), says whether it takes partial updates, and receives `push(image, region)`: the whole frame and the box that changed.
+- **A display** (`agent_desk.core.displays.Display`) has a size (already rotated), says whether it takes partial updates, names its reserved box (`reserved`, already rotated, or `None`), and receives `push(image, region)`: the whole frame and the box that changed. The host draws every view beside the reserved box and leaves it as background.
 - **An input driver** (`agent_desk.core.inputs.InputDriver`) turns a device into the six generic inputs (`key1`, `key2`, `key3`, `knob_press`, `knob_cw`, `knob_ccw`) and hands them to a sink.
 
 The host draws one frame per display at that display's own size, only when something changed, and sends only the changed box to a display that takes parts. A request that arrives takes the screen and the previous view returns when the queue empties. A view that raises is disabled and replaced by the error frame, and a display that raises is skipped: neither stops the host, and neither answers a request.

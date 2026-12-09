@@ -157,7 +157,15 @@ class _Run:
 
         rotation = as_rotation(old.rotation)
         self.opened = display.pick_display(
-            console, answers, physical, unsupported, configured, rotation, deps.theme, loc
+            console,
+            answers,
+            physical,
+            unsupported,
+            configured,
+            rotation,
+            deps.theme,
+            loc,
+            old.reserved,
         )
         new = with_device(new, "display", self.opened.identity)
         if self.opened.opened is not None:

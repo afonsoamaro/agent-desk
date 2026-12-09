@@ -58,6 +58,7 @@ class _Screen:
     name = "fake"
     size = (480, 320)
     supports_partial = True
+    reserved: Box | None = None
 
     def __init__(self) -> None:
         self.pushes: list[Box | None] = []

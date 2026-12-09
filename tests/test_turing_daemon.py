@@ -20,6 +20,7 @@ from agent_desk.config import write as write_config
 from agent_desk.core.devices import Identity
 from agent_desk.core.events import Decision
 from agent_desk.core.inputs import InputEvent
+from agent_desk.core.reserved import Reserved
 from agent_desk.daemon.host import QUIET_AFTER_CHANGE
 from agent_desk.daemon.server import Daemon
 from agent_desk.displays.turing.driver import TuringDriver
@@ -194,6 +195,42 @@ def test_a_reload_that_clears_the_selection_detaches_the_screen() -> None:
                 await _until(lambda: opener.transports and _frames(opener) >= 1, "first frame")
                 write_config(config, Config(rotation=90))
                 await _until(lambda: opener.last.closed == 1, "the link closed")
+            finally:
+                await daemon.stop()
+
+    asyncio.run(body())
+
+
+def test_a_reload_that_sets_a_reserved_area_redraws_the_screen_with_a_whole_frame() -> None:
+    async def body() -> None:
+        with short_dir() as base:
+            pad, opener = FakeDriver(), Opener()
+            screen = _turing(opener)
+            config = base / "config.toml"
+            write_config(config, Config(devices={"display": SCREEN}))
+            daemon = Daemon(
+                base / "run",
+                data_dir=base / "data",
+                env={"AGENT_DESK_LOCALE": "en"},
+                tracer=TracerProvider().get_tracer("test"),
+                web_port=0,
+                drivers=(pad,),
+                displays=(screen,),
+                config_path=config,
+                config_poll=0.05,
+            )
+            await daemon.start()
+            try:
+                await _until(lambda: opener.transports and _frames(opener) >= 1, "first frame")
+                before = _frames(opener)
+                reserved = Reserved("bottom-right", 60, 40)
+                write_config(config, Config(devices={"display": SCREEN}, reserved=reserved))
+                await _until(lambda: _frames(opener) > before, "a frame after the reload")
+                display = screen._display
+                assert display is not None and display.reserved == (420, 280, 480, 320)
+                bitmaps = [box for op, box, _ in decode_stream(opener.last.data) if op == 0xC5]
+                assert bitmaps[before] == (0, 0, 320, 480)  # the first frame after it is whole
+                assert len(opener.transports) == 1  # the same link: only the display was replaced
             finally:
                 await daemon.stop()
 

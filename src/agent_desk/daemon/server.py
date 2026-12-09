@@ -438,9 +438,9 @@ class Daemon:
                 self.sources.apply(sources.decide, sources.observe)
 
     def _apply_config(self, config: Config) -> None:
-        """What a reload changes today: the selected pad, the selected screen and its rotation,
-        and the bindings. The other settings are published on `self.config` for the issues that
-        use them."""
+        """What a reload changes today: the selected pad, the selected screen with its rotation and
+        reserved area, and the bindings. The other settings are published on `self.config` for the
+        issues that use them."""
         self.config = config
         self._inputs.acting = config.binding_map()
         pad = config.devices.get("pad")
@@ -474,10 +474,11 @@ class Daemon:
         self._wrote_status = True
 
     def _configure_display(self, display: DisplayDriver) -> None:
-        """Hand a display driver its selection and rotation. Never fatal."""
+        """Hand a display driver its selection, rotation and reserved area. Never fatal."""
         try:
             display.select(self.config.devices.get("display"))
             display.set_rotation(as_rotation(self.config.rotation))
+            display.set_reserved(self.config.reserved)
         except Exception:
             _log.warning("display driver rejected the config")
 

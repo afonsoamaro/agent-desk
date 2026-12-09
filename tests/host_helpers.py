@@ -38,10 +38,12 @@ class FakeDisplay:
         *,
         supports_partial: bool = True,
         name: str = "fake",
+        reserved: Box | None = None,
     ) -> None:
         self.name = name
         self.size = size
         self.supports_partial = supports_partial
+        self.reserved = reserved
         self.pushes: list[tuple[Image.Image, Box | None]] = []
         self.fail = False
 

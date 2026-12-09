@@ -28,6 +28,7 @@ class FakeOpenedDisplay:
     """A display opened at a rotation: its size is the native one turned by the driver."""
 
     supports_partial = False
+    reserved: Box | None = None
 
     def __init__(self, probe: FakeDisplayProbe, identity: Identity, rotation: Rotation) -> None:
         w, h = probe.native

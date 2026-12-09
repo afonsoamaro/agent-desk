@@ -13,6 +13,8 @@ from agent_desk.core.devices import DeviceLister, Identity
 if TYPE_CHECKING:
     from PIL.Image import Image
 
+    from agent_desk.core.reserved import Reserved
+
 # (left, top, right, bottom), the same convention as `Image.getbbox()`: right and bottom are
 # exclusive.
 Box = tuple[int, int, int, int]
@@ -25,11 +27,16 @@ class Display(Protocol):
     and never rotates. `push` always receives the whole frame; `region` is the box that changed
     since the previous push, or `None` for "all of it". A display that cannot update a part
     sets `supports_partial` to False and then always receives `None`.
+
+    `reserved` is the box of the frame that must show no information (a damaged spot of the
+    panel), already mapped to the rotation, or `None`. The host draws the view beside it and
+    leaves it as background.
     """
 
     name: str
     size: tuple[int, int]
     supports_partial: bool
+    reserved: Box | None
 
     def push(self, image: Image, region: Box | None) -> None: ...
 
@@ -74,7 +81,9 @@ class DisplayDriver(DisplayProbe, Protocol):
     on a live link; when the link is lost the driver detaches the display at once, so the host
     stops treating it as showing anything. `start` never raises for a missing or broken device;
     `stop` detaches first, then releases the device, and is safe to call twice. `select` and
-    `set_rotation` run on the event loop, at start and after every valid config reload.
+    `set_rotation` run on the event loop, at start and after every valid config reload, and so
+    does `set_reserved`, which hands it the panel's reserved area (or `None`): a change replaces
+    the attached display, which then gets a whole frame.
     """
 
     def start(self, host: DisplayHost) -> None: ...
@@ -84,3 +93,5 @@ class DisplayDriver(DisplayProbe, Protocol):
     def select(self, identity: Identity | None) -> None: ...
 
     def set_rotation(self, rotation: Rotation) -> None: ...
+
+    def set_reserved(self, reserved: Reserved | None) -> None: ...

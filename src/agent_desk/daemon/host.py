@@ -31,6 +31,7 @@ import hashlib
 import logging
 import time
 from collections.abc import Callable, Hashable, Mapping
+from functools import partial
 
 from PIL import Image, ImageChops
 
@@ -54,6 +55,7 @@ from agent_desk.views.contract import (
 )
 from agent_desk.views.quota import Resets
 from agent_desk.views.quota_text import Quota
+from agent_desk.views.reserved import place
 from agent_desk.views.strip import Binding
 from agent_desk.views.system.frames import render_error
 
@@ -414,7 +416,7 @@ class ViewHost:
     def _draw(self, display: Display, state: ViewState) -> bool:
         """Draw one display. True when it now shows this frame (sent, or already showing it)."""
         keys = self._keys(state)  # before composing: a view failing here draws as the error frame
-        image = self._compose(display.size, state)
+        image = self._compose(display, state)
         request = self._presented_id(state)  # after composing: a view may have just failed
         presented = None if request is None or keys is None else (request, keys)
         previous = self._frames.get(id(display))
@@ -442,21 +444,41 @@ class ViewHost:
         self._mark(display, presented)
         return True
 
-    def _compose(self, size: tuple[int, int], state: ViewState) -> Image.Image:
+    def _compose(self, display: Display, state: ViewState) -> Image.Image:
+        """The frame for `display`, laid out beside its reserved area when it has one."""
+        background = self._theme.palette.background
         while True:
             if self._error is not None:
                 failed, error_id = self._error
-                return render_error(size, self._theme, self._loc, failed, error_id, state.quota)
+                return place(
+                    display.size,
+                    display.reserved,
+                    background,
+                    partial(self._render_error, failed, error_id, state),
+                )
             name = self._active
             if name is None:
-                return Image.new("RGB", size, self._theme.palette.background)
+                return Image.new("RGB", display.size, background)
             try:
-                image = self._views[name].render(size, state)
-                if image.size != size:
-                    raise ValueError("frame size")
-                return image if image.mode == "RGB" else image.convert("RGB")
+                return place(
+                    display.size,
+                    display.reserved,
+                    background,
+                    partial(self._render_view, name, state=state),
+                )
             except Exception as exc:
                 self._disable(name, "render", exc)
+
+    def _render_error(
+        self, failed: str, error_id: str, state: ViewState, size: tuple[int, int]
+    ) -> Image.Image:
+        return render_error(size, self._theme, self._loc, failed, error_id, state.quota)
+
+    def _render_view(self, name: str, size: tuple[int, int], state: ViewState) -> Image.Image:
+        image = self._views[name].render(size, state)
+        if image.size != size:
+            raise ValueError("frame size")
+        return image if image.mode == "RGB" else image.convert("RGB")
 
     # --- failures --------------------------------------------------------------------------
 

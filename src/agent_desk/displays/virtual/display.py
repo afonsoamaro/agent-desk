@@ -26,6 +26,7 @@ def _png(image: Image.Image) -> bytes:
 class VirtualDisplay:
     name = "virtual"
     supports_partial = False
+    reserved: Box | None = None  # a browser tab has no damaged spot
 
     def __init__(self, host: DisplayHost, size: tuple[int, int] = SIZE) -> None:
         self.size = size

@@ -6,10 +6,12 @@ import re
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from agent_desk import config
 from agent_desk.config import Config
 from agent_desk.core.devices import DeviceInfo, Identity
+from agent_desk.core.reserved import Reserved
 from agent_desk.i18n import t
 from agent_desk.inputs.ch57x.driver import Access
 from agent_desk.inputs.ch57x.maps import AGENT_DESK, FACTORY, PadMap
@@ -404,6 +406,49 @@ def test_rotation_cycles_and_the_label_follows_what_the_display_reports(
         assert pushed.tobytes() == expected.tobytes()
     assert config.read(path_of(tmp_path)).rotation == 0
     assert probe.all_closed()
+
+
+RESERVED = """[devices.display]
+id = "1d6b:0121"
+serial = "USB35INCHIPSV2"
+[display.reserved]
+corner = "bottom-right"
+width = 60
+height = 40
+"""
+
+
+def _warning_only(image: Image.Image, box: tuple[int, int, int, int]) -> bool:
+    colors = image.crop(box).getcolors(maxcolors=1 << 16)
+    expected = Image.new("RGB", (1, 1), THEME.palette.warning).getpixel((0, 0))
+    return colors is not None and {c for _, c in colors} == {expected}
+
+
+def test_the_test_frame_shows_the_configured_reserved_area_where_each_rotation_puts_it(
+    tmp_path: Path,
+) -> None:
+    write_config(tmp_path, RESERVED)
+    probe = FakeDisplayProbe()
+    console = ScriptedConsole(["y", "n", "y"])
+    assert run_setup(make_deps(tmp_path, console, no_backend=True, probes=[probe])) == 0
+    assert probe.rotations == [0, 90]
+    at_0, at_90 = (display.pushes[0] for display in probe.opened)
+    assert _warning_only(at_0, (420, 280, 480, 320))  # bottom-right with the plug on top
+    assert _warning_only(at_90, (0, 420, 40, 480))  # bottom-left in portrait
+    assert not _warning_only(at_0, (0, 0, 60, 40))
+    written = config.read(path_of(tmp_path))
+    assert written.reserved == Reserved("bottom-right", 60, 40)
+    assert written.rotation == 90
+
+
+def test_a_display_that_is_not_the_configured_one_gets_no_mark(tmp_path: Path) -> None:
+    write_config(tmp_path, RESERVED.replace('id = "1d6b:0121"', 'id = "1d6b:0999"'))
+    probe = FakeDisplayProbe()
+    console = ScriptedConsole(["y", "y"])
+    assert run_setup(make_deps(tmp_path, console, no_backend=True, probes=[probe])) == 0
+    (pushed,) = probe.opened[0].pushes
+    plain = render_setup_test(pushed.size, THEME, "en", "landscape")
+    assert pushed.tobytes() == plain.tobytes()
 
 
 # --- bindings -----------------------------------------------------------------------------
