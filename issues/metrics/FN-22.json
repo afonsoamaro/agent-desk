@@ -1,0 +1,39 @@
+{
+  "issue": "FN-22",
+  "verdict": "approved",
+  "score": 96,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 24,
+    "tests": 19,
+    "security": 15,
+    "reuse": 15,
+    "architecture": 10,
+    "guidelines": 9,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "output": {
+    "rounds": 1,
+    "findings": { "high": 0, "medium": 1, "low": 2 }
+  },
+  "cost": {
+    "implementation_usd": 7.9,
+    "verification_usd": 2.31,
+    "total_usd": 10.21
+  },
+  "time": {
+    "wall_clock_min": 895,
+    "active_min": 23
+  },
+  "interactions": {
+    "user_messages": 9
+  },
+  "notes": "A pure geometry module maps a corner given in the panel's rotation-0 terms to every rotation, proved against the Turing native transform. The host and setup compose every frame through one place() helper that drops the band holding the corner and lays the view out in the rest; no view changed. Config validates corner, sizes and the 288x240 minimum at every rotation. A reload replaces the display like a rotation change, so it gets a whole frame. The manual check on the Turing screen at rotations 0 and 180 is pending the owner. The output critic's medium finding (wrapped centered text about 14 px left of center) comes from view code this branch does not touch."
+}
