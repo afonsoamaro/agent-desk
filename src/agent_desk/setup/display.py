@@ -4,6 +4,9 @@ The virtual display is always on and needs nothing in the config. A physical dis
 only through a driver that is a `DisplayProbe`; setup never rotates a frame itself, it opens the
 device at a rotation and the driver turns what it is pushed. A display that fails to open or to
 show a frame is skipped with one line: the flow never stops on a display error.
+
+The configured display's test frame shows the configured reserved area in the warning color,
+mapped by the rotation shown, with the rest of the frame laid out beside it like every frame.
 """
 
 import contextlib
@@ -14,11 +17,13 @@ from dataclasses import dataclass
 from agent_desk.console import PressSource, SetupConsole
 from agent_desk.core.devices import Candidate, Identity, match, stored_identity
 from agent_desk.core.displays import DisplayProbe, OpenedDisplay, Rotation
+from agent_desk.core.reserved import Reserved, frame_box
 from agent_desk.i18n import t
 from agent_desk.safe_text import visible
 from agent_desk.setup.answers import WORDS, YES_NO, meaning
 from agent_desk.setup.model import next_rotation, rotation_label
 from agent_desk.theme import Theme
+from agent_desk.views.reserved import mark, place
 from agent_desk.views.system.frames import render_setup_key, render_setup_test
 
 NAME_CHARS = 64
@@ -45,6 +50,7 @@ class DisplayPick:
     probe: DisplayProbe | None = None
     rotation: Rotation = 0
     device: Identity | None = None
+    reserved: Reserved | None = None  # the configured reserved area, when this is that display
 
 
 def find_physical(
@@ -85,13 +91,28 @@ def _start(physical: Physical, current: Identity | None, rotation: Rotation) -> 
 
 
 def _open_test(
-    probe: DisplayProbe, identity: Identity, rotation: Rotation, theme: Theme, loc: str
+    probe: DisplayProbe,
+    identity: Identity,
+    rotation: Rotation,
+    theme: Theme,
+    loc: str,
+    reserved: Reserved | None = None,
 ) -> OpenedDisplay | None:
     opened: OpenedDisplay | None = None
     try:
         opened = probe.open(identity, rotation)
-        label = rotation_label(opened.size, rotation)
-        opened.push(render_setup_test(opened.size, theme, loc, label), None)
+        size = opened.size
+        label = rotation_label(size, rotation)
+        box = None if reserved is None else frame_box(reserved, rotation, size)
+        image = place(
+            size,
+            box,
+            theme.palette.background,
+            lambda inner: render_setup_test(inner, theme, loc, label),
+        )
+        if box is not None:
+            mark(image, box, theme.palette.warning)
+        opened.push(image, None)
     except Exception:
         _log.warning("display failed to open or show the test frame")
         close(opened)
@@ -146,6 +167,7 @@ def pick_display(
     rotation: Rotation,
     theme: Theme,
     loc: str,
+    reserved: Reserved | None = None,
 ) -> DisplayPick:
     """Show the test frame on each physical display in turn and ask "is this the screen?".
 
@@ -166,7 +188,8 @@ def pick_display(
     for item in physical:
         identity = item.candidate.identity
         start = _start(item, current, rotation)
-        opened = _open_test(item.probe, identity, start, theme, loc)
+        shown = reserved if configured is not None and identity == configured else None
+        opened = _open_test(item.probe, identity, start, theme, loc, shown)
         if opened is None:
             console.say(t("setup.display.failed", loc))
             continue
@@ -181,7 +204,7 @@ def pick_display(
             if said == "yes":
                 chosen = True
                 stored = stored_identity(identity, present)
-                return DisplayPick(stored, opened, item.probe, start, identity)
+                return DisplayPick(stored, opened, item.probe, start, identity, shown)
             if said == "skip":
                 return DisplayPick(current)
             if said == "none":
@@ -226,7 +249,7 @@ def pick_rotation(
                 return current
             close(opened)
             rotation = next_rotation(rotation)
-            opened = _open_test(pick.probe, pick.device, rotation, theme, loc)
+            opened = _open_test(pick.probe, pick.device, rotation, theme, loc, pick.reserved)
         console.say(t("setup.display.failed", loc))
         return current
     finally:

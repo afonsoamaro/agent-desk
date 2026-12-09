@@ -17,6 +17,7 @@ from agent_desk.config import (
     write,
 )
 from agent_desk.core.devices import Identity
+from agent_desk.core.reserved import Reserved
 from agent_desk.core.usage import Rates
 
 UID = os.getuid()
@@ -116,6 +117,10 @@ def test_every_section_is_read() -> None:
         ('[devices.keyboard]\nid = "1189:8890"', "devices.keyboard"),
         ('[devices.pad]\nid = "1189:8890"\nport = "/dev/x"', "devices.pad.port"),
         ("[display]\nrotate = 90", "display.rotate"),
+        (
+            '[display.reserved]\ncorner = "top-left"\nwidth = 9\nheight = 9\ncolour = 1',
+            "display.reserved.colour",
+        ),
         ("[views]\nenable = []", "views.enable"),
         ("[sources]\ndecide = []\nallow = []", "sources.allow"),
     ],
@@ -152,6 +157,57 @@ def test_an_unknown_key_is_an_error_naming_it(text: str, key: str) -> None:
         ("[display]\nrotation = true", "rotation", "display.rotation"),
         ('[display]\nrotation = "90"', "rotation", "display.rotation"),
         ("[display]\nrotation = 90.0", "rotation", "display.rotation"),
+        (
+            '[display.reserved]\ncorner = "middle"\nwidth = 60\nheight = 40',
+            "reserved_corner",
+            "display.reserved.corner",
+        ),
+        (
+            '[display.reserved]\ncorner = "bottom-right"\nwidth = 0\nheight = 40',
+            "reserved_size",
+            "display.reserved.width",
+        ),
+        (
+            '[display.reserved]\ncorner = "bottom-right"\nwidth = 481\nheight = 40',
+            "reserved_size",
+            "display.reserved.width",
+        ),
+        (
+            '[display.reserved]\ncorner = "bottom-right"\nwidth = "60"\nheight = 40',
+            "reserved_size",
+            "display.reserved.width",
+        ),
+        (
+            '[display.reserved]\ncorner = "bottom-right"\nwidth = 60\nheight = 0',
+            "reserved_size",
+            "display.reserved.height",
+        ),
+        (
+            '[display.reserved]\ncorner = "bottom-right"\nwidth = 60\nheight = 321',
+            "reserved_size",
+            "display.reserved.height",
+        ),
+        (
+            '[display.reserved]\ncorner = "bottom-right"\nwidth = 60\nheight = true',
+            "reserved_size",
+            "display.reserved.height",
+        ),
+        (
+            '[display.reserved]\ncorner = "top-left"\nwidth = 200\nheight = 100',
+            "reserved_room",
+            "display.reserved",
+        ),
+        (
+            '[display.reserved]\ncorner = "top-left"\nwidth = 250\nheight = 40',
+            "reserved_room",
+            "display.reserved",
+        ),
+        (
+            '[display.reserved]\ncorner = "top-left"\nwidth = 60',
+            "missing_key",
+            "display.reserved.height",
+        ),
+        ("[display]\nreserved = 1", "type", "display.reserved"),
         ('[bindings]\nkey4 = "key1"', "input", "bindings.key4"),
         ('[bindings]\nkey1 = "approve"', "input", "bindings.key1"),
         ("[bindings]\nkey1 = 1", "input", "bindings.key1"),
@@ -254,6 +310,9 @@ def test_an_error_survives_pickle_with_its_fields() -> None:
         ConfigError("writable"),
         ConfigError("owner"),
         ConfigError("link"),
+        ConfigError("reserved_corner", key="display.reserved.corner"),
+        ConfigError("reserved_size", key="display.reserved.width", limit="480"),
+        ConfigError("reserved_room", key="display.reserved"),
     ],
 )
 def test_every_error_reads_in_every_locale(error: ConfigError, loc: str) -> None:
@@ -271,10 +330,21 @@ def test_every_error_reads_in_every_locale(error: ConfigError, loc: str) -> None
         parse(FULL),
         Config(devices={"pad": Identity(0x1189, 0x8890)}),
         Config(views_enabled=()),
+        Config(reserved=Reserved("bottom-right", 60, 40)),
+        Config(rotation=180, reserved=Reserved("top-left", 30, 20)),
     ],
 )
 def test_a_round_trip_gives_the_same_config(config: Config) -> None:
     assert parse(dump(config).decode("utf-8")) == config
+
+
+def test_a_reserved_area_is_read_in_the_panels_terms() -> None:
+    config = parse(
+        "[display]\nrotation = 180\n"
+        '[display.reserved]\ncorner = "bottom-right"\nwidth = 60\nheight = 40'
+    )
+    assert (config.rotation, config.reserved) == (180, Reserved("bottom-right", 60, 40))
+    assert parse("").reserved is None
 
 
 def test_the_dump_carries_only_what_differs_from_the_defaults() -> None:

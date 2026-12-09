@@ -16,6 +16,7 @@ import threading
 from PIL import Image
 
 from agent_desk.core.displays import Box, Rotation
+from agent_desk.core.reserved import Reserved, frame_box
 from agent_desk.displays.turing.geometry import frame_size, native_box, to_native
 from agent_desk.displays.turing.link import TuringLink
 
@@ -72,13 +73,19 @@ class FrameSlot:
 
 
 class TuringDisplay:
-    """The screen attached to the host. Replaced (never reused) on a new link or rotation."""
+    """The screen attached to the host. Replaced (never reused) on a new link, rotation or
+    reserved area."""
 
     name = NAME
     supports_partial = True
 
-    def __init__(self, slot: FrameSlot, link: int, rotation: Rotation) -> None:
+    def __init__(
+        self, slot: FrameSlot, link: int, rotation: Rotation, reserved: Reserved | None = None
+    ) -> None:
         self.size = frame_size(rotation)
+        self.reserved: Box | None = (
+            None if reserved is None else frame_box(reserved, rotation, self.size)
+        )
         self.link = link
         self.dead = False
         self._slot = slot
@@ -97,6 +104,8 @@ class StandaloneDisplay:
 
     name = NAME
     supports_partial = True
+
+    reserved: Box | None = None  # setup draws the reserved area on its test frame itself
 
     def __init__(self, link: TuringLink, rotation: Rotation) -> None:
         self.size = frame_size(rotation)

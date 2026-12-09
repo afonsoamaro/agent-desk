@@ -29,6 +29,7 @@ import tomli_w
 
 from agent_desk.core.devices import Identity, Role
 from agent_desk.core.inputs import GenericInput
+from agent_desk.core.reserved import CORNERS, LANDSCAPE, Reserved, fits
 from agent_desk.core.sources import NAME_PATTERN, SourceLimits
 from agent_desk.core.usage import Rates
 from agent_desk.i18n import LOCALES, t
@@ -137,6 +138,7 @@ class Config:
     usage: UsageConfig = field(default_factory=UsageConfig)
     quota: QuotaConfig = field(default_factory=QuotaConfig)
     sources: SourcesConfig = field(default_factory=SourcesConfig)
+    reserved: Reserved | None = None  # `[display.reserved]`: a corner of the panel to keep empty
 
     def binding_map(self) -> dict[GenericInput, GenericInput]:
         """What each physical input acts as. Every input is present; validation made it a
@@ -312,6 +314,31 @@ def _sources(raw: object) -> SourcesConfig:
     return SourcesConfig(lists["decide"], lists["observe"])
 
 
+_RESERVED = ("corner", "width", "height")
+
+
+def _reserved(raw: object) -> Reserved:
+    """`[display.reserved]`: a corner and its size in pixels, as seen at rotation 0."""
+    table = _table(raw, "display.reserved")
+    _only(table, _RESERVED, "display.reserved.")
+    for name in _RESERVED:
+        if name not in table:
+            raise ConfigError("missing_key", key=f"display.reserved.{name}")
+    corner = table["corner"]
+    if corner not in CORNERS:
+        raise ConfigError("reserved_corner", key="display.reserved.corner")
+    sizes: dict[str, int] = {}
+    for name, limit in (("width", LANDSCAPE[0]), ("height", LANDSCAPE[1])):
+        value = table[name]
+        if not _is_int(value) or not 1 <= value <= limit:
+            raise ConfigError("reserved_size", key=f"display.reserved.{name}", limit=str(limit))
+        sizes[name] = value
+    reserved = Reserved(corner, sizes["width"], sizes["height"])
+    if not fits(reserved):
+        raise ConfigError("reserved_room", key="display.reserved")
+    return reserved
+
+
 def parse(text: str) -> Config:
     """A config from the text of the file. Raises `ConfigError` naming the key at fault."""
     try:
@@ -330,12 +357,15 @@ def parse(text: str) -> Config:
             if role in table:
                 devices[role] = _identity(table[role], f"devices.{role}")
     rotation = 0
+    reserved: Reserved | None = None
     if "display" in data:
         display = _table(data["display"], "display")
-        _only(display, ("rotation",), "display.")
+        _only(display, ("rotation", "reserved"), "display.")
         rotation = display.get("rotation", 0)
         if not _is_int(rotation) or rotation not in ROTATIONS:
             raise ConfigError("rotation", key="display.rotation")
+        if "reserved" in display:
+            reserved = _reserved(display["reserved"])
     bindings = _bindings(data["bindings"]) if "bindings" in data else {}
     views: tuple[str, ...] | None = None
     if "views" in data:
@@ -350,7 +380,9 @@ def parse(text: str) -> Config:
     usage = _usage(data["usage"]) if "usage" in data else UsageConfig()
     quota = _quota(data["quota"]) if "quota" in data else QuotaConfig()
     sources = _sources(data["sources"]) if "sources" in data else SourcesConfig()
-    return Config(locale, devices, rotation, bindings, views, plugins, usage, quota, sources)
+    return Config(
+        locale, devices, rotation, bindings, views, plugins, usage, quota, sources, reserved
+    )
 
 
 def unknown_views(config: Config, known: frozenset[str]) -> list[str]:
@@ -378,8 +410,14 @@ def dump(config: Config) -> bytes:
         data["locale"] = config.locale
     if config.devices:
         data["devices"] = {r: _identity_table(i) for r, i in config.devices.items()}
+    display: dict[str, Any] = {}
     if config.rotation != 0:
-        data["display"] = {"rotation": config.rotation}
+        display["rotation"] = config.rotation
+    if config.reserved is not None:
+        r = config.reserved
+        display["reserved"] = {"corner": r.corner, "width": r.width, "height": r.height}
+    if display:
+        data["display"] = display
     if config.bindings:
         data["bindings"] = dict(config.bindings)
     if config.views_enabled is not None:

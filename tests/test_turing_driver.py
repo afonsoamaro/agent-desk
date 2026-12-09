@@ -12,6 +12,7 @@ from PIL import Image
 
 from agent_desk.core.devices import Identity
 from agent_desk.core.displays import DisplayDriver, DisplayProbe
+from agent_desk.core.reserved import Reserved
 from agent_desk.displays.turing import create_driver
 from agent_desk.displays.turing.display import DisplayGone, TuringDisplay
 from agent_desk.displays.turing.driver import POLL_INTERVAL, TuringDriver
@@ -383,6 +384,38 @@ def test_a_rotation_change_replaces_the_display_with_a_whole_frame() -> None:
     assert (box, len(payload)) == (WHOLE_NATIVE, FRAME_BYTES)
     with pytest.raises(DisplayGone):
         first.push(_frame((480, 320)), None)
+
+
+def test_a_reserved_change_replaces_the_display_with_a_whole_frame() -> None:
+    rig = _selected()
+    first = rig.display
+    assert first.reserved is None
+    before = len(rig.opener.last.writes)
+    rig.driver.set_reserved(Reserved("bottom-right", 60, 40))
+    rig.driver.step()
+    assert rig.host.detached == [first]
+    assert rig.display.reserved == (420, 280, 480, 320)
+    after = FakeTransport()
+    after.writes = rig.opener.last.writes[before:]
+    ((box, payload),) = _bitmaps(after)
+    assert (box, len(payload)) == (WHOLE_NATIVE, FRAME_BYTES)
+    with pytest.raises(DisplayGone):
+        first.push(_frame((480, 320)), None)
+
+
+def test_the_same_reserved_area_again_keeps_the_display() -> None:
+    rig = _selected()
+    rig.driver.set_reserved(Reserved("bottom-right", 60, 40))
+    second = rig.display
+    rig.driver.set_reserved(Reserved("bottom-right", 60, 40))
+    assert rig.display is second
+
+
+def test_a_rotation_change_moves_the_reserved_area_with_it() -> None:
+    rig = _selected()
+    rig.driver.set_reserved(Reserved("bottom-right", 60, 40))
+    rig.driver.set_rotation(180)
+    assert rig.display.reserved == (0, 0, 60, 40)
 
 
 def test_stop_dims_the_screen_last_and_closes_once() -> None:

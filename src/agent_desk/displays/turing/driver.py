@@ -23,6 +23,7 @@ from serial.tools import list_ports
 
 from agent_desk.core.devices import Candidate, Identity, match
 from agent_desk.core.displays import DisplayHost, OpenedDisplay, Rotation
+from agent_desk.core.reserved import Reserved
 from agent_desk.displays.turing.display import (
     FrameSlot,
     StandaloneDisplay,
@@ -95,6 +96,7 @@ class TuringDriver:
         self._host: DisplayHost | None = None
         self._display: TuringDisplay | None = None
         self._rotation: Rotation = 0
+        self._reserved: Reserved | None = None
         self._warned_experimental = False
         # writer thread only
         self._thread: threading.Thread | None = None
@@ -106,7 +108,7 @@ class TuringDriver:
         self._open_failed = False
         self._list_failed = False
 
-    # --- lifecycle, selection, rotation (loop thread) -----------------------------------------
+    # --- lifecycle, selection, rotation, reserved area (loop thread) --------------------------
 
     def start(self, host: DisplayHost) -> None:
         if self._host is not None:
@@ -150,6 +152,13 @@ class TuringDriver:
         if rotation == self._rotation:
             return
         self._rotation = rotation
+        if self._display is not None:
+            self._replace_display(self._display.link)
+
+    def set_reserved(self, reserved: Reserved | None) -> None:
+        if reserved == self._reserved:
+            return
+        self._reserved = reserved
         if self._display is not None:
             self._replace_display(self._display.link)
 
@@ -340,7 +349,7 @@ class TuringDriver:
         if old is not None:
             old.dead = True
             host.detach_display(old)
-        self._display = TuringDisplay(self._slot, gen, self._rotation)
+        self._display = TuringDisplay(self._slot, gen, self._rotation, self._reserved)
         host.attach_display(self._display)
 
     @staticmethod

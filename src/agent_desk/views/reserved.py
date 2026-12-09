@@ -1,0 +1,39 @@
+"""Drawing a frame around a reserved area (see `core.reserved`).
+
+`place` draws a view in the content box and leaves the rest of the frame, the reserved spot
+included, as plain background: the view lays itself out for the smaller size, nothing is painted
+over. With no reserved area it returns the view's own frame untouched.
+"""
+
+from collections.abc import Callable
+
+from PIL import Image
+
+from agent_desk.core.displays import Box
+from agent_desk.core.reserved import content_box
+
+
+def place(
+    size: tuple[int, int],
+    box: Box | None,
+    background: str,
+    draw: Callable[[tuple[int, int]], Image.Image],
+) -> Image.Image:
+    """A frame of `size` with `draw` laid out in the content box left by `box`."""
+    if box is None:
+        return draw(size)
+    content = content_box(size, box)
+    if content is None:  # config validation refuses such an area; never draw into it
+        raise ValueError("reserved area leaves no room")
+    left, top, right, bottom = content
+    inner = draw((right - left, bottom - top))
+    if inner.size != (right - left, bottom - top):
+        raise ValueError("frame size")
+    frame = Image.new("RGB", size, background)
+    frame.paste(inner if inner.mode == "RGB" else inner.convert("RGB"), (left, top))
+    return frame
+
+
+def mark(image: Image.Image, box: Box, color: str) -> None:
+    """Fill `box` with `color`, to show where the reserved area falls (setup only)."""
+    image.paste(color, box)
