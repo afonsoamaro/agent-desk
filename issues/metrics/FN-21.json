@@ -1,0 +1,35 @@
+{
+  "issue": "FN-21",
+  "verdict": "approved",
+  "score": 98,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 24,
+    "tests": 20,
+    "security": 15,
+    "reuse": 15,
+    "architecture": 10,
+    "guidelines": 10,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 1.22,
+    "verification_usd": 1,
+    "total_usd": 2.21
+  },
+  "time": {
+    "wall_clock_min": 8,
+    "active_min": 8
+  },
+  "interactions": {
+    "user_messages": 1
+  },
+  "notes": "An empty connection is a liveness probe: the daemon closes it with no warning and no span. The round-trip span is now recorded at the end with the arrival time. The peer check, partial lines, bare newlines and the timeout still warn. Mutations 4 of 4 killed. The manual check with the service is pending."
+}
