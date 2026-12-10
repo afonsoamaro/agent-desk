@@ -19,7 +19,12 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from agent_desk.agents.claude_code import MAX_RAW, render_decision
 from agent_desk.core.events import Behavior, Decision
 from agent_desk.daemon import server
-from agent_desk.daemon.transport import UnixTransport, bind_unix_socket, prepare_runtime_dir
+from agent_desk.daemon.transport import (
+    UnixTransport,
+    bind_unix_socket,
+    is_running,
+    prepare_runtime_dir,
+)
 from agent_desk.hook import run_hook
 from tests.daemon_helpers import RunningDaemon, short_dir
 from tests.timing_helpers import skip_when_loaded
@@ -387,6 +392,45 @@ def test_off_contract_lines_are_dropped_and_the_daemon_keeps_serving() -> None:
         (pending_id,) = d.wait_for_pending(1)
         assert d.decide(pending_id, Decision(d.request_key_of(pending_id), "deny", "console"))
         assert future.result(5).out != ""
+
+
+def _wait_for_spans(exporter: InMemorySpanExporter, name: str, count: int) -> None:
+    deadline = time.monotonic() + 5
+    while len(_spans(exporter).get(name, [])) < count:
+        assert time.monotonic() < deadline, f"fewer than {count} {name} spans"
+        time.sleep(0.01)
+
+
+def test_a_liveness_probe_leaves_no_warning_and_no_span(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    with short_dir() as base, _daemon(base, tracer=provider.get_tracer("t")) as d:
+        for _ in range(5):
+            assert is_running(d.socket_path)
+        # Connections are taken in order, so this event's span comes after the probes are done.
+        _hook("SessionStart", _payload("session_start"), d.socket_path)
+        _wait_for_spans(exporter, "daemon.hook_round_trip", 1)
+    assert _spans(exporter)["daemon.hook_round_trip"] == [
+        {"agent_desk.event_kind": "session_started"}
+    ]
+    assert [r for r in caplog.records if r.levelname not in ("DEBUG", "INFO")] == []
+
+
+@pytest.mark.parametrize("junk", [b"garbage\n", b"\n", b'{"v":1,"event"', b'{"v":9}\n'])
+def test_an_off_contract_line_still_warns_and_records_its_span(
+    junk: bytes, caplog: pytest.LogCaptureFixture
+) -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    with short_dir() as base, _daemon(base, tracer=provider.get_tracer("t")) as d:
+        _send_raw(d.socket_path, junk)
+        _wait_for_spans(exporter, "daemon.hook_round_trip", 1)
+    assert _spans(exporter)["daemon.hook_round_trip"] == [{}]
+    assert caplog.text.count("request off-contract; dropped") == 1
 
 
 def test_a_connection_from_another_user_is_dropped_without_touching_the_broker(

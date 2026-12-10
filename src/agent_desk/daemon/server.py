@@ -597,6 +597,12 @@ class Daemon:
         span.set_attribute("agent_desk.released_by", released_by)
         span.end()
 
+    def _record_round_trip_span(self, started_ns: int, kind: str | None) -> None:
+        span = self._tracer.start_span("daemon.hook_round_trip", start_time=started_ns)
+        if kind is not None:
+            span.set_attribute("agent_desk.event_kind", kind)
+        span.end()
+
     def _peer_is_us(self, writer: asyncio.StreamWriter) -> bool:
         transport_sock = writer.get_extra_info("socket")
         if transport_sock is None:
@@ -608,7 +614,9 @@ class Daemon:
         task = asyncio.current_task()
         if task is not None:
             self._handlers.add(task)
-        span = self._tracer.start_span("daemon.hook_round_trip")
+        started_ns = time.time_ns()
+        kind: str | None = None
+        probe = False
         try:
             if not self._peer_is_us(writer):
                 _log.warning("connection from another user rejected")
@@ -618,6 +626,9 @@ class Daemon:
             except TimeoutError, ValueError, ConnectionError:
                 _log.warning("request line missing, too long or interrupted")
                 return
+            if not line:  # closed without sending anything: a liveness probe (`is_running`)
+                probe = True
+                return
             message = message_from_line(line)
             if message is not None and "quota" in message:
                 self._quota_report(message)  # no reply: the status line does not wait
@@ -626,14 +637,15 @@ class Daemon:
             if event is None:
                 _log.warning("request off-contract; dropped")
                 return
-            span.set_attribute("agent_desk.event_kind", event.kind)
+            kind = event.kind
             await self._route(event, reader, writer)
         except asyncio.CancelledError:
             raise
         except Exception:
             _log.exception("connection handler failed")
         finally:
-            span.end()
+            if not probe:
+                self._record_round_trip_span(started_ns, kind)
             writer.close()
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
