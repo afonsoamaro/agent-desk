@@ -1,0 +1,35 @@
+{
+  "issue": "FN-20",
+  "verdict": "approved",
+  "score": 94,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 23,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 4
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "cost": {
+    "implementation_usd": 8.46,
+    "verification_usd": 1.2,
+    "total_usd": 9.67
+  },
+  "time": {
+    "wall_clock_min": 693,
+    "active_min": 28
+  },
+  "interactions": {
+    "user_messages": 3
+  },
+  "notes": "hidutil sets a per-device UserKeyMapping on the active pad from one worker thread, set again after every attach and cleared on stop. Measured on the pad: blocked in 24 ms on its three services and on no other device, cleared in 9 ms. Mutations 9 of 9 killed. Deviations from the plan: the mapping is set again 0.5 s and 1.5 s later for HID services that show up late, the existing check_not_replaceable is reused, timeouts are shorter. The owner's manual check is pending."
+}

@@ -43,7 +43,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-17 | A held key must not answer the next request (security) | done | FN-06, FN-02 |
 | FN-18 | Quota percentages: source and live indicator (discovery first) | done | PP-05, FN-06, FN-08, FN-13 |
 | FN-19 | Tests that pass under any system locale | done | FN-01 |
-| FN-20 | Block the pad's keys before they reach the focused app | todo | FN-08, FN-09 |
+| FN-20 | Block the pad's keys before they reach the focused app | done | FN-08, FN-09 |
 | FN-21 | A liveness probe is not an off-contract request | todo | FN-04, FN-10 |
 | FN-22 | Reserved area: keep information off a damaged part of the screen | done | FN-06, FN-10, FN-14 |
 | FN-23 | Timing tests that fail or hang on a loaded machine | done | FN-19 |

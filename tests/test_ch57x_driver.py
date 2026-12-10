@@ -10,7 +10,7 @@ from agent_desk.inputs.ch57x.driver import (
     permission_app,
 )
 from agent_desk.inputs.ch57x.usages import CONSUMER_PAGE, KEYBOARD_PAGE
-from tests.ch57x_helpers import PAD, PORT_B, PORT_C, TWIN, FakeBackend
+from tests.ch57x_helpers import PAD, PORT_B, PORT_C, TWIN, FakeBackend, FakeGuard
 
 
 class Sink:
@@ -459,3 +459,119 @@ def test_the_permission_error_pickles_with_both_fields() -> None:
     error = pickle.loads(pickle.dumps(InputPermissionError("python3.14", Access.UNKNOWN)))
     assert (error.app, error.access) == ("python3.14", Access.UNKNOWN)
     assert InputPermissionError("Warp").access is Access.DENIED
+
+
+# --- keeping the keys from the app in focus ---------------------------------------------------
+
+
+def _guarded(
+    *devices: DeviceInfo, fail: bool = False
+) -> tuple[Ch57xDriver, FakeBackend, Sink, FakeGuard]:
+    backend, guard = FakeBackend(devices), FakeGuard(fail)
+    driver = Ch57xDriver(backend, lambda: Access.GRANTED, env={}, guard=guard)
+    return driver, backend, Sink(), guard
+
+
+def test_the_only_pad_is_blocked_and_released_once_on_stop() -> None:
+    async def run() -> None:
+        driver, _, sink, guard = _guarded(PAD)
+        driver.start(sink)
+        await _settle()
+        assert guard.calls == [PAD.identity]
+        driver.stop()
+        driver.stop()
+        assert guard.calls == [PAD.identity, "close"]
+
+    asyncio.run(run())
+
+
+def test_a_replugged_pad_is_blocked_again_without_a_restart() -> None:
+    async def run() -> None:
+        driver, backend, sink, guard = _guarded(PAD)
+        driver.start(sink)
+        await _settle()
+        backend.unplug(PAD)
+        backend.plug(PAD)
+        await _settle()
+        assert guard.calls == [PAD.identity, "clear", PAD.identity]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_a_pad_that_reconnects_before_its_removal_is_seen_is_blocked_again() -> None:
+    async def run() -> None:
+        driver, backend, sink, guard = _guarded(PAD)
+        driver.start(sink)
+        backend.plug(PAD)
+        await _settle()
+        assert guard.calls == [PAD.identity, PAD.identity]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_only_the_selected_one_of_two_pads_is_blocked() -> None:
+    async def run() -> None:
+        driver, backend, sink, guard = _guarded(PAD, TWIN)
+        driver.select(PAD.identity)
+        driver.start(sink)
+        await _settle()
+        backend.unplug(TWIN)
+        backend.plug(TWIN)
+        await _settle()
+        assert guard.calls == [PAD.identity]
+        driver.select(TWIN.identity)
+        assert guard.calls == [PAD.identity, TWIN.identity]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_a_second_pad_with_no_selection_releases_the_first() -> None:
+    async def run() -> None:
+        driver, backend, sink, guard = _guarded(PAD)
+        driver.start(sink)
+        backend.plug(TWIN)
+        await _settle()
+        assert guard.calls == [PAD.identity, "clear"]
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_a_device_that_is_not_the_selected_pad_is_never_blocked() -> None:
+    async def run() -> None:
+        driver, _, sink, guard = _guarded(DeviceInfo(9, Identity(0x05AC, 0x0250)))
+        driver.select(PAD.identity)
+        driver.start(sink)
+        await _settle()
+        assert guard.calls == []
+        driver.stop()
+
+    asyncio.run(run())
+
+
+def test_nothing_is_blocked_after_stop() -> None:
+    async def run() -> None:
+        driver, _, sink, guard = _guarded(PAD, TWIN)
+        driver.start(sink)  # the attaches are still queued on the loop
+        driver.stop()
+        await _settle()
+        driver.select(PAD.identity)
+        assert guard.calls == ["close"]
+
+    asyncio.run(run())
+
+
+def test_a_guard_that_fails_does_not_stop_the_keys() -> None:
+    async def run() -> None:
+        driver, backend, sink, guard = _guarded(PAD, fail=True)
+        driver.start(sink)
+        backend.press(KEYBOARD_PAGE, 0x68, 1.0)
+        await _settle()
+        assert guard.calls == [PAD.identity]
+        assert _keys(sink) == ["key1"]
+        driver.stop()
+
+    asyncio.run(run())

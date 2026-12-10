@@ -16,6 +16,7 @@ def create_driver(*, request_access: bool = False) -> InputDriver | None:
     """
     if sys.platform != "darwin":
         return None
+    from agent_desk.inputs.ch57x.block import HidutilGuard
     from agent_desk.inputs.ch57x.iokit import (
         IOKitBackend,
         check_listen_access,
@@ -23,4 +24,6 @@ def create_driver(*, request_access: bool = False) -> InputDriver | None:
     )
 
     request = request_listen_access if request_access else None
-    return Ch57xDriver(IOKitBackend(), check_listen_access, request_access=request)
+    return Ch57xDriver(
+        IOKitBackend(), check_listen_access, request_access=request, guard=HidutilGuard()
+    )

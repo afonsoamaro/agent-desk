@@ -375,7 +375,7 @@ def test_six_presses_verify_and_the_leak_question_follows() -> None:
     assert got is RemapOutcome.VERIFIED
     assert "All six controls arrive." in console.lines
     assert console.questions[-1].startswith("Did anything happen on the Mac")
-    assert "still reach the app in focus" in console.lines[-1]
+    assert "While agent-desk runs" in console.lines[-1]
     assert rig.listeners == 1 and rig.backend.stopped == 1
 
 

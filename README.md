@@ -148,7 +148,7 @@ Accepted risks: without the token the page shows the frames, so another process 
 
 ## The pad (CH57x on macOS)
 
-The daemon reads the pad's three keys and knob (VID `1189`, PID `8890`) through IOKit with a shared open: no root, and the pad stays an ordinary keyboard for the rest of the system. The reasoning and the measurements are in `docs/decisions/0001-macos-hid-via-ctypes.md`.
+The daemon reads the pad's three keys and knob (VID `1189`, PID `8890`) through IOKit with a shared open: no root, and no capture of the device. The reasoning and the measurements are in `docs/decisions/0001-macos-hid-via-ctypes.md`.
 
 - **Permission.** macOS lets a process read input devices only with Input Monitoring. Grant it to the app that runs `agent-desk run` (your terminal) in System Settings > Privacy & Security > Input Monitoring, then quit and reopen that app. The run-at-login service needs it for its Python instead (see Running at login). Without it, `agent-desk run` says which app needs it and keeps serving the virtual display.
 - **Remap.** After `agent-desk remap` (below) the pad sends F13, F19, F20 (keys) and F16, F17, F18 (knob), which macOS does not bind to media, volume or brightness. The factory media usages are understood too, so the pad works before you remap it.
@@ -167,7 +167,7 @@ Out of the box the pad sends media keys, so every press also plays, pauses or ch
 - **`--dry-run`** only validates the map and shows it; it needs no pad and never writes.
 - If a write fails halfway, the pad may hold part of each map; `remap` offers to write again (every write replaces every binding) and otherwise prints the command to write the shipped map by hand. A Ctrl+C during the write does not stop it.
 - Pressing the knob also toggles the pad's lights. The firmware does that, whatever the map.
-- **The keys still reach the focused app.** A shared read cannot stop the key event: after the remap no app reacts to F13 to F20 as media, but an editor may mark a document as edited and a terminal receives an escape sequence (iTerm2 sends Ctrl+P for F20). Blocking the pad's keys before they reach apps is planned separately.
+- **The keys stay out of the focused app while the daemon runs.** A shared read cannot stop a key event, so the daemon asks macOS (`/usr/bin/hidutil`, no root) to turn the remapped keys of the pad it listens to, and of no other keyboard, into no key at all. It does so again after every replug and undoes it when it stops. With the daemon stopped, as during `setup` and `remap`, the keys reach the focused app: an editor may mark a document as edited and a terminal receives an escape sequence (iTerm2 sends Ctrl+P for F20). A daemon that is killed leaves the keys blocked until the pad is replugged. A pad on the factory map is not blocked.
 
 The maps are in `src/agent_desk/inputs/ch57x/keymaps/` in the tool's own format, so you can also feed one to the tool by hand: `ch57x-keyboard-tool --product-id 34960 upload keymaps/agent-desk.yaml`.
 
