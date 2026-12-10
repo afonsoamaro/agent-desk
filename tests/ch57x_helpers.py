@@ -27,6 +27,28 @@ def _on_thread(fn: Callable[[], None]) -> None:
         raise errors[0]
 
 
+class FakeGuard:
+    """Records what the driver asks to block: an identity, "clear" or "close"."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.calls: list[Identity | str] = []
+        self._fail = fail
+
+    def _record(self, call: Identity | str) -> None:
+        self.calls.append(call)
+        if self._fail:
+            raise RuntimeError("guard")
+
+    def block(self, identity: Identity) -> None:
+        self._record(identity)
+
+    def clear(self) -> None:
+        self._record("clear")
+
+    def close(self) -> None:
+        self._record("close")
+
+
 class FakeBackend:
     """Stands in for IOKit: tests push values from a thread of their own, like the real one.
 

@@ -322,7 +322,7 @@ def _check(pad_map: PadMap, console: Console, deps: RemapDeps, loc: str) -> Rema
     if console.confirm(t("remap.leakQuestion", loc), default=False):
         console.say(t("remap.leaks", loc))
         return RemapOutcome.LEAKS
-    console.say(t("remap.keysStillReachApps", loc))
+    console.say(t("remap.keysBlockedWhileRunning", loc))
     return RemapOutcome.VERIFIED
 
 

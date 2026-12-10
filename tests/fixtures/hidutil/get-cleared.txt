@@ -1,0 +1,7 @@
+RegistryID  Key                   Value
+100024a87   UserKeyMapping   (
+)
+100024a80   UserKeyMapping   (
+)
+100024a92   UserKeyMapping   (
+)

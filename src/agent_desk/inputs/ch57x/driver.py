@@ -24,6 +24,7 @@ from agent_desk.core.devices import (
     needs_location,
 )
 from agent_desk.core.inputs import InputEvent, InputSink
+from agent_desk.inputs.ch57x.block import KeyGuard
 from agent_desk.inputs.ch57x.usages import Debouncer, to_input
 
 _log = logging.getLogger("agent_desk.inputs")
@@ -87,6 +88,8 @@ class Ch57xDriver:
 
     Two pads that could both be the selected one (or two pads and no selection) mean listening
     to neither: a second pad plugged in later never takes over the first one's role.
+
+    With a `guard`, the keys of the pad listened to are kept from the app in focus.
     """
 
     name = "ch57x"
@@ -97,10 +100,13 @@ class Ch57xDriver:
         check_access: Callable[[], Access],
         env: Mapping[str, str] | None = None,
         request_access: Callable[[], bool] | None = None,
+        guard: KeyGuard | None = None,
     ) -> None:
         self._backend = backend
         self._check_access = check_access
         self._request_access = request_access
+        self._guard = guard
+        self._blocked: Identity | None = None
         self._env = env
         self._debounce = Debouncer()
         self._sink: InputSink | None = None
@@ -134,6 +140,12 @@ class Ch57xDriver:
             return
         self._sink = None  # first: nothing already queued on the loop is delivered
         self._backend.stop()
+        self._blocked = None
+        if self._guard is not None:
+            try:
+                self._guard.close()
+            except Exception:
+                _log.warning("the pad's keys could not be unblocked")
 
     def select(self, identity: Identity | None) -> None:
         """Listen to `identity` from now on (None: the only pad present). Loop thread only."""
@@ -187,14 +199,14 @@ class Ch57xDriver:
     def _attached(self, device: DeviceInfo) -> None:
         self._present[device.device_id] = device
         _log.info("input device connected")
-        self._rematch()
+        self._rematch(arrived=device.device_id)
 
     def _detached(self, device_id: int) -> None:
         if self._present.pop(device_id, None) is not None:
             _log.info("input device disconnected")
             self._rematch()
 
-    def _rematch(self) -> None:
+    def _rematch(self, arrived: int | None = None) -> None:
         devices = list(self._present.values())
         active: int | None = None
         ambiguous = False
@@ -211,6 +223,24 @@ class Ch57xDriver:
             _log.warning("two pads could be the selected one: listening to neither")
         self._ambiguous = ambiguous
         self._active = active
+        self._guard_active(arrived)
+
+    def _guard_active(self, arrived: int | None) -> None:
+        """Block the keys of the active pad only. A pad that just `arrived` lost its block with
+        the old connection, so it is blocked again even when it is the same one."""
+        if self._guard is None or self._sink is None:  # nothing may be blocked after a stop
+            return
+        target = None if self._active is None else self._present[self._active].identity
+        if target == self._blocked and (target is None or arrived != self._active):
+            return
+        self._blocked = target
+        try:
+            if target is None:
+                self._guard.clear()
+            else:
+                self._guard.block(target)
+        except Exception:  # reading the pad matters more than blocking its keys
+            _log.warning("the pad's keys could not be blocked")
 
     def _deliver(self, device_id: int, event: InputEvent) -> None:
         sink = self._sink

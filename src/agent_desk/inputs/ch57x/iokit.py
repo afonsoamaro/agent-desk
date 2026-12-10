@@ -1,9 +1,9 @@
 """IOKit through ctypes: the macOS `HidBackend` for the CH57x pad. Imported on macOS only.
 
 The manager is opened with `kIOHIDOptionsTypeNone`, a shared open: the pad is read without being
-captured, so no root is needed and the keys keep reaching other apps (hence the remap). The
-other option, seizing the device, is never used. Callbacks run on a run loop owned by one thread
-of this module and are handed to the driver as plain Python values.
+captured, so no root is needed and the keys keep reaching other apps (hence the remap, and
+`block.py`). The other option, seizing the device, is never used. Callbacks run on a run loop
+owned by one thread of this module and are handed to the driver as plain Python values.
 """
 
 import ctypes

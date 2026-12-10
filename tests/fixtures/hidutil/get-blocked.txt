@@ -1,0 +1,79 @@
+RegistryID  Key                   Value
+100024a87   UserKeyMapping   (
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771176;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771182;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771183;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771179;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771180;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771181;
+    }
+)
+100024a80   UserKeyMapping   (
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771176;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771182;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771183;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771179;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771180;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771181;
+    }
+)
+100024a92   UserKeyMapping   (
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771176;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771182;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771183;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771179;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771180;
+    },
+        {
+        HIDKeyboardModifierMappingDst = 30064771072;
+        HIDKeyboardModifierMappingSrc = 30064771181;
+    }
+)
