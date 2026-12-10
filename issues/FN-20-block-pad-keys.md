@@ -85,7 +85,7 @@ The same spike found a way out without root: a per-device `UserKeyMapping` set t
 - `HIDUTIL = Path("/usr/bin/hidutil")`, `TIMEOUT = 5.0`, `NO_KEY = 0x700000000`.
 - `class KeyGuard(Protocol)`: `block(self, identity: Identity) -> None`, `clear(self) -> None`, `close(self, timeout: float = 3.0) -> None`. All three return at once except `close`.
 - `matching_json(identity) -> str` and `mapping_json(block: bool) -> str`: pure, `json.dumps(..., separators=(",", ":"))`.
-- `is_blocked(output: str) -> bool`: true when the output has at least one service row and no row shows `(null)` for `UserKeyMapping`. Written against the fixtures from step 1, not from memory.
+- `is_blocked(output: str) -> bool`: true when the output has at least one service row and every row lists the six keys mapped to no key. Measured in step 1: a cleared mapping reads back as an empty list, not `(null)`. Written against the fixtures from step 1, not from memory.
 - `class HidutilGuard`: `__init__(self, run: Runner = run_process, executable: Path = HIDUTIL, check: Callable[[Path], bool] = safe_executable)`. A `queue.SimpleQueue` and one daemon thread started lazily on the first request. `safe_executable(path)`: regular file, `st_uid == 0`, `st_mode & 0o022 == 0`.
 - Each call: `run([str(executable), "property", "--matching", matching_json(identity), "--set", mapping_json(True)], b"", TIMEOUT)`, then the `--get UserKeyMapping` call with the same matching, `is_blocked(output)`.
 
@@ -155,7 +155,7 @@ The same spike found a way out without root: a per-device `UserKeyMapping` set t
 - Manual check (owner, on the pad, daemon running from this branch):
   - Notes and iTerm2 in focus, press all six controls: nothing changes in either; the approval view gets every input.
   - Unplug and replug (accept the prompt): `hidutil property --matching '{"VendorID":4489,"ProductID":34960}' --get UserKeyMapping` shows the mapping before the first press.
-  - Ctrl+C on `agent-desk run`: the same `--get` shows `(null)`.
+  - Ctrl+C on `agent-desk run`: the same `--get` shows no mapping: an empty list, `(` and `)`.
 - Acceptance criteria and their measurer: text editor and terminal (manual check); replug (driver test plus manual); nothing left after stop (block test `close`, driver test, manual `--get`); another keyboard never mapped (driver tests with the fake guard and the argv test); `make check`.
 - Done when: `make check` green, verify-it at 75 or more without veto; the delivery carries the check counts per step, the verify-it report and the owner's answer on the manual check (or "pending").
 
