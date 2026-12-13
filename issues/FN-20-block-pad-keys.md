@@ -24,11 +24,11 @@ The same spike found a way out without root: a per-device `UserKeyMapping` set t
 - Error: the mapping cannot be set: the daemon logs it once and keeps reading the pad.
 
 ## Acceptance Criteria
-- [ ] With the daemon running, pressing every control in a text editor and in a terminal changes nothing there, and all six inputs reach the daemon (manual check on the pad)
-- [ ] After a replug the mapping is applied again without a restart
-- [ ] After the daemon stops no `UserKeyMapping` is left on the pad
-- [ ] Another keyboard is never mapped (test with a fake event system)
-- [ ] `make check` green
+- [x] With the daemon running, pressing every control in a text editor and in a terminal changes nothing there, and all six inputs reach the daemon (manual check on the pad)
+- [x] After a replug the mapping is applied again without a restart
+- [x] After the daemon stops no `UserKeyMapping` is left on the pad
+- [x] Another keyboard is never mapped (test with a fake event system)
+- [x] `make check` green
 
 ## Dependencies
 - FN-08, FN-09

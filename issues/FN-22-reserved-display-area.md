@@ -27,12 +27,12 @@ What is missing is a way to say "this part of the panel is unusable" so every fr
 - The README documents the table above (rotation by plug side) next to `[display] rotation`, and the new setting.
 
 ## Acceptance Criteria
-- [ ] For each of the four rotations, with a reserved corner, every view renders no foreground pixel inside the mapped area (tests on the rendered images)
-- [ ] The same views without a reserved area render the same pixels as before (golden comparison)
-- [ ] A reserved area that is too large is refused by config validation with the key named
-- [ ] A reload that changes the reserved area redraws the physical display with a whole frame
-- [ ] Manual check on the Turing screen at rotations 0 and 180: no information under the blemish
-- [ ] `make check` green
+- [x] For each of the four rotations, with a reserved corner, every view renders no foreground pixel inside the mapped area (tests on the rendered images)
+- [x] The same views without a reserved area render the same pixels as before (golden comparison)
+- [x] A reserved area that is too large is refused by config validation with the key named
+- [x] A reload that changes the reserved area redraws the physical display with a whole frame
+- [x] Manual check on the Turing screen at rotations 0 and 180: no information under the blemish
+- [x] `make check` green
 
 ## Dependencies
 - FN-06, FN-10, FN-14
