@@ -14,10 +14,10 @@ The warning is meant for a malformed request, which is worth noticing. A probe i
 - `is_running` keeps working as now (a connect is live, refused or missing is dead). The fix lives in the daemon, not in the probe.
 
 ## Acceptance Criteria
-- [ ] An empty connection logs nothing and records no span (test with caplog and the in-memory span exporter)
-- [ ] An off-contract line still logs `request off-contract; dropped`
-- [ ] `setup` refusing while the daemon runs leaves nothing in the daemon's log (manual check)
-- [ ] `make check` green
+- [x] An empty connection logs nothing and records no span (test with caplog and the in-memory span exporter)
+- [x] An off-contract line still logs `request off-contract; dropped`
+- [x] `setup` refusing while the daemon runs leaves nothing in the daemon's log (manual check)
+- [x] `make check` green
 
 ## Dependencies
 - FN-04, FN-10
