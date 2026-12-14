@@ -62,8 +62,8 @@ One test already handles this: `tests/test_hook.py::test_daemon_down_exits_0_wit
 - `ProviderPoller` already takes injectable `call`, `clock` and `monotonic_ns` (`src/agent_desk/daemon/providers.py:45-66`). Nothing needs to be added to it.
 
 ## Knowledge Registry
-- `~/Code/afonsoamaro/.claude/knowledge/python-runtime.md`: `subprocess.run` that kills the child on Ctrl+C (why `run_process` loops on `Popen.communicate`), and the end signal by `call_soon_threadsafe` that arrives after the result (the FN-16 runner bug under load). Read both before touching `tests/test_ch57x_tool.py` and `tests/test_source_hub.py`.
-- `~/Code/afonsoamaro/.claude/knowledge/testing-vitest.md`: "leitura de disco dentro do timeout cronometrado estoura sob carga" and "teste de corrida de uma rodada só" (prove by mutation). The principles apply to pytest too.
+- Registry entry on Python runtime: `subprocess.run` kills the child on Ctrl+C (why `run_process` loops on `Popen.communicate`), and an end signal sent by `call_soon_threadsafe` arrives after the result (the FN-16 runner bug under load). Read both before touching `tests/test_ch57x_tool.py` and `tests/test_source_hub.py`.
+- Registry entry on testing: a disk read inside a timed timeout blows up under load, and a race test with a single round can pass without exercising the race (prove by mutation). The principles apply to pytest too.
 
 ## Architecture Decisions
 - **One helper module, `tests/timing_helpers.py`**, with `skip_when_loaded()` (the guard moved from `test_hook.py`) and `async bounded(aw, what, timeout=10.0)` (`asyncio.wait_for` that raises `AssertionError(f"timed out after {timeout}s waiting for {what}")`). 10 s is far above any normal wait here (the slowest bounded wait in these tests is `call_timeout=10.0` in the capped test, so that test passes `timeout=20.0`) and far below the CI job's 15 minutes.

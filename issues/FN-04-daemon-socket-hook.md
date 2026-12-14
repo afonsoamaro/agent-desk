@@ -44,7 +44,7 @@ sim, after the socket permissions and the never-decide-alone rule are in place.
 - FN-03 is `done` and merged: `parse_hook`, `render_decision`, `Event`, `Decision`, `Ignored` exist in `agents/claude_code.py` and `core/events.py`. FN-01's `paths.py`, `telemetry.py` and the CLI stubs for `run` and `hook` exist.
 - Work on a new branch `feat/FN-04-daemon-hook` from `main`.
 - Do **not** install this hook into any real Claude Code settings while testing. Until FN-05 and FN-06 add a way to answer, a real `PermissionRequest` would wait for its limit (590 s). `install-hooks` is FN-11 and happens after the approval view exists.
-- Read the 104-byte note in `~/.claude/knowledge/macos.md` before touching socket paths in tests: pytest's `tmp_path` is far too long for a socket; use `tempfile.mkdtemp(dir="/tmp", prefix="ad-")`.
+- Known: a Unix socket path over 104 bytes fails on macOS. pytest's `tmp_path` is far too long for a socket; use `tempfile.mkdtemp(dir="/tmp", prefix="ad-")`.
 
 ## Reusable Code Found
 - `agents/claude_code.py`: `parse_hook` is the payload validator the hook uses (it already rejects malformed input, NaN, surrogates, oversized input) and `render_decision` is the only builder of hook stdout. The hook calls both; it never builds `allow` JSON itself. `MAX_RAW` bounds stdin reads.
@@ -56,11 +56,11 @@ sim, after the socket permissions and the never-decide-alone rule are in place.
 - Style reference: `core/registry.py` and `telemetry.py` (typed, small, module docstring, `_log = logging.getLogger("agent_desk.<name>")`).
 
 ## Knowledge Registry
-- registro: `~/.claude/knowledge/claude-code.md`, "Hook `PermissionRequest` que bloqueia não esconde o prompt do terminal, e a resposta no terminal não cancela o hook": the waiting hook is not cancelled when the terminal answers, so the daemon must release it on `PostToolUse`/`PermissionDenied`/`Stop` and the 600 s default timeout can stay.
-- registro: same file, "O `allow` de um hook `PermissionRequest` passa por cima de regra `ask`": the daemon is a real approver, hence the ownership checks on both ends of the socket.
-- registro: `~/.claude/knowledge/macos.md`, "Socket Unix em caminho longo dá `ENAMETOOLONG`".
-- registro: portfolio `CLAUDE.md`, "Segurança" and its pre-deploy checklist (input validated server-side, no secrets in logs).
-- Implementers read, before starting: the three entries above and `~/.claude/docs/git.md`.
+- Registry entry on Claude Code hooks: a blocking `PermissionRequest` hook does not hide the terminal prompt, and answering in the terminal does not cancel the hook. The waiting hook is not cancelled when the terminal answers, so the daemon must release it on `PostToolUse`/`PermissionDenied`/`Stop` and the 600 s default timeout can stay.
+- Registry entry on Claude Code hooks: an `allow` from a `PermissionRequest` hook overrides an `ask` rule. The daemon is a real approver, hence the ownership checks on both ends of the socket.
+- Registry entry on macOS: a Unix socket path over 104 bytes fails with `ENAMETOOLONG`.
+- Project convention (security): input validated server-side, no secrets in logs.
+- Implementers: read the entries above before starting. No commit without asking.
 
 ## Architecture Decisions
 - **asyncio for the daemon, plain blocking sockets for the hook.** The daemon holds many idle connections (one per waiting hook); `asyncio.start_unix_server` is the stdlib fit. The hook is a short-lived process that must start in well under 200 ms, so it uses `socket` and imports no `asyncio`, no `argparse` parser build, no PIL, no OpenTelemetry.
