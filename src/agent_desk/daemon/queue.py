@@ -151,9 +151,9 @@ class ApprovalQueue:
         for listener in list(self._listeners):
             try:
                 listener()
-            except Exception:
+            except Exception as err:
                 # one broken listener must not skip the others or undo what just happened
-                _log.exception("change listener failed")
+                _log.error("change listener failed (%s)", type(err).__name__)
 
     # --- adding and resolving -------------------------------------------------------------
 

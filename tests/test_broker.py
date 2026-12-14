@@ -3,6 +3,8 @@ import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+import pytest
+
 import agent_desk.daemon
 from agent_desk.core.events import Decision, Event
 from agent_desk.daemon.broker import Broker, Pending
@@ -109,12 +111,14 @@ def test_non_permission_events_cannot_be_submitted() -> None:
     _run(body)
 
 
-def test_every_observer_runs_and_a_failing_one_changes_nothing() -> None:
+def test_every_observer_runs_and_a_failing_one_changes_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     async def body() -> None:
         seen: list[str] = []
 
         def broken(p: Pending, o: str, by: str) -> None:
-            raise RuntimeError("boom")
+            raise RuntimeError("MARKER-7f3a")
 
         broker = Broker(on_complete=lambda p, o, by: seen.append("first"))
         broker.subscribe(broken)
@@ -125,7 +129,11 @@ def test_every_observer_runs_and_a_failing_one_changes_nothing() -> None:
         assert pending.future.result() is None
         assert broker.pending() == []
 
-    _run(body)
+    with caplog.at_level("ERROR", logger="agent_desk.broker"):
+        _run(body)
+    assert "completion observer failed" in caplog.text
+    assert "RuntimeError" in caplog.text
+    assert "MARKER-7f3a" not in caplog.text  # the type is logged, never the message
 
 
 def test_never_decides_alone_every_exit_without_decide_is_a_pass() -> None:

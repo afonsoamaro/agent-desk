@@ -83,3 +83,16 @@ def test_load_enabled_reports_every_skipped_name(caplog: pytest.LogCaptureFixtur
     assert loaded == {}
     assert problems == [("absent", "not_installed"), ("twice", "ambiguous"), ("broken", "failed")]
     assert not any("this plugin is broken" in r.getMessage() for r in caplog.records)
+
+
+def test_a_plugin_that_fails_to_load_logs_the_type_and_not_the_message(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def load(_self: EntryPoint) -> object:
+        raise RuntimeError("MARKER-7f3a")
+
+    monkeypatch.setattr(EntryPoint, "load", load)
+    with caplog.at_level(logging.ERROR, logger="agent_desk.registry"):
+        assert load_group(GROUPS[0], [_ep(GROUPS[0], "bad")]) == {}
+    assert "RuntimeError" in caplog.text
+    assert "MARKER-7f3a" not in caplog.text

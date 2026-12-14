@@ -121,6 +121,6 @@ class Broker:
         for observer in self._observers:
             try:
                 observer(pending, outcome, released_by)
-            except Exception:
+            except Exception as err:
                 # one broken observer must not skip the others or undo the completion
-                _log.exception("completion observer failed")
+                _log.error("completion observer failed (%s)", type(err).__name__)

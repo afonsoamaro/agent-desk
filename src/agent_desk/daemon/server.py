@@ -641,8 +641,8 @@ class Daemon:
             await self._route(event, reader, writer)
         except asyncio.CancelledError:
             raise
-        except Exception:
-            _log.exception("connection handler failed")
+        except Exception as err:
+            _log.error("connection handler failed (%s)", type(err).__name__)
         finally:
             if not probe:
                 self._record_round_trip_span(started_ns, kind)

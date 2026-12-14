@@ -279,7 +279,10 @@ class TuringDriver:
             self._open_failure(exc)
             return
         self._open_failed = False
-        _log.info("hello answered" if answered else "hello not answered")
+        if answered:
+            _log.info("hello answered")
+        else:
+            _log.info("hello not answered")
         _log.info("turing display connected")
         self._link, self._link_identity = link, target.identity
         with self._slot.cond:

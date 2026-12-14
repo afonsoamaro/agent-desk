@@ -128,3 +128,29 @@ def test_the_daemon_host_drops_a_repeat_right_after_a_decision() -> None:
             await daemon.stop()
 
     asyncio.run(body())
+
+
+def test_a_failing_connection_handler_logs_the_type_and_not_the_message(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def body() -> None:
+        with short_dir() as base:
+            daemon = _daemon(base)
+
+            async def route(*_args: object) -> None:
+                raise RuntimeError("MARKER-7f3a")
+
+            monkeypatch.setattr(daemon, "_route", route)
+            await daemon.start()
+            reader, writer = await asyncio.open_unix_connection(daemon.socket_path)
+            writer.write(encode_line({"v": WIRE_VERSION, "event": _event().to_dict()}))
+            await writer.drain()
+            await asyncio.wait_for(reader.read(), 5)  # the daemon closes the connection
+            writer.close()
+            await daemon.stop()
+
+    with caplog.at_level("ERROR", logger="agent_desk.server"):
+        asyncio.run(body())
+    assert "connection handler failed" in caplog.text
+    assert "RuntimeError" in caplog.text
+    assert "MARKER-7f3a" not in caplog.text

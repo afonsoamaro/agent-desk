@@ -269,8 +269,8 @@ class SourceHub:
             return
         try:
             self._on_status(name, event, reason)
-        except Exception:
-            _log.exception("source status callback failed")
+        except Exception as err:
+            _log.error("source status callback failed (%s)", type(err).__name__)
 
     # --- lifecycle -------------------------------------------------------------------------
 
