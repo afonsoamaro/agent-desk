@@ -47,6 +47,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-21 | A liveness probe is not an off-contract request | done | FN-04, FN-10 |
 | FN-22 | Reserved area: keep information off a damaged part of the screen | done | FN-06, FN-10, FN-14 |
 | FN-23 | Timing tests that fail or hang on a loaded machine | done | FN-19 |
+| FN-24 | Reserved area as a notch: give up only the corner, not a whole band | todo | FN-22 |
 | FN-99 | Finishing and opening the repository (security) | planned | all |
 
 ## First usable milestone

@@ -319,3 +319,5 @@ Run on 2026-12-13 on `chore/FN-99-open-repo`, before any file was changed. The o
 Verdict: no secret, no file that must stay private, nothing that calls for a history rewrite. Old versions of issue files keep private references in history: accepted residue, counted above.
 
 Fresh clone of the branch from GitHub: `make install check` green (lint, mypy on 229 files, 3306 tests, build and the dist check). The wheel installed in a clean virtual environment prints `agent-desk 1.0.0` and its previews write 22, 14 and 12 frames plus the virtual display page, matching the README.
+
+FN-24 (a reserved area shaped as a notch) was opened on 2026-12-14, after this audit, from the owner's look at the Turing screen. The owner scheduled it after the release; it does not block FN-99.
