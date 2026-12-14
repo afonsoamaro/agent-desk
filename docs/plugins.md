@@ -167,3 +167,73 @@ What it does not protect against, plainly:
 - **Memory exhaustion and interpreter crashes.**
 
 Another local user cannot enable a source: agent-desk refuses a config file that is not yours or that others can write.
+
+# Other plugin groups
+
+Decision sources and data providers have their own pages above and in [providers.md](providers.md). The four groups below share the same packaging rules: a package declares an entry point in its `pyproject.toml`, the entry point names a factory (a callable that returns the plugin), and `agent-desk` finds it by group and name when it starts. A plugin whose import or factory raises is logged and skipped, and one broken plugin never hides the others. The group names are in `src/agent_desk/core/registry.py`.
+
+Unlike sources, these groups do not need a line in `config.toml` to be found. What the daemon does with a plugin it found differs per group, and this page says so under each one. The contracts are the stable part: they are what a plugin is written against and what `tests/` checks.
+
+## Views
+
+- **Group:** `agent_desk.views`.
+- **Contract:** `agent_desk.views.contract.LiveView`, for a view the daemon runs, and `agent_desk.core.views.View`, for `agent-desk preview`. An entry point names a no-argument factory that returns an object with `mock_frames() -> dict[str, Image]`. Add `mock_files() -> dict[str, bytes]` (`FilePreviewable`) when the view also writes files.
+
+A `LiveView` is a pure function of a read-only `ViewState`: `render(size, state)` draws a frame of exactly `size`, `bindings(state)` says what each key does, `on_input(input, state)` turns one of the six generic inputs into an action or `None`, `wants_focus(state)` says when the view must take the screen, and `state_key(state)` summarises what the frame depends on so the host draws again only when it changes. A view returns an action (`Decide`, `AlwaysAllow`, `Defer`, `Step` or `Consumed`) and never touches the queue; only the host turns an action into a decision. Subclass `BaseLiveView` for the optional parts. Colors, fonts and sizes come from `agent_desk.theme`, and every string from the catalogs through `agent_desk.i18n.t`.
+
+```toml
+[project.entry-points."agent_desk.views"]
+clock = "my_views.clock:ClockView"
+```
+
+As of 1.0 the daemon runs the built-in `approval` and `usage` views. `agent-desk preview <name> --out <dir>` finds a view from any installed package by this entry point, and the daemon warns when `[views] enabled` names a view that is not installed.
+
+To test a view, call `render` and `on_input` with a hand-made `ViewState`, and look at the frames with `agent-desk preview`. `tests/host_helpers.py` has `StubView`, a solid-colored view whose methods can be made to raise, and the helpers the view host tests use. `tests/plugins/dummy.py` has a minimal previewable view.
+
+## Input drivers
+
+- **Group:** `agent_desk.inputs`.
+- **Contract:** `agent_desk.core.inputs.InputDriver`, with `InputEvent` and `InputSink`. An entry point names a factory that takes no required arguments and returns an `InputDriver`, or `None` when this machine has no way to read the device.
+
+A driver turns whatever its device sends into one of six generic inputs (`key1`, `key2`, `key3`, `knob_press`, `knob_cw`, `knob_ccw`) and hands each one to the sink with a timestamp on its own monotonic clock. `start(sink)` begins delivering, `stop()` ends it and is safe to call twice, and `name` identifies the driver. A driver that cannot read its device keeps running and says so itself. To take part in `agent-desk devices` and `agent-desk setup`, the driver also implements `agent_desk.core.devices.DeviceLister`: it lists the devices it sees now and opens none.
+
+```toml
+[project.entry-points."agent_desk.inputs"]
+my-pad = "my_pad:create_driver"
+```
+
+As of 1.0 `agent-desk devices` and `agent-desk setup` list the drivers found in this group, and the daemon runs the built-in CH57x driver.
+
+To test a driver without hardware, put the device behind a small backend you can fake, as the CH57x driver does with `HidBackend`. `tests/ch57x_helpers.py` has `FakeBackend`, and `tests/host_helpers.py` has `FakeInput`, a driver whose `press("key1")` delivers an input to whatever sink started it. A test that needs real hardware does not belong in the suite.
+
+## Displays
+
+- **Group:** `agent_desk.displays`.
+- **Contract:** `agent_desk.core.displays`: `Display` for the surface, `DisplayProbe` for what setup needs (list devices, open one at a rotation), and `DisplayDriver` for the whole driver the daemon runs. An entry point names a factory that returns a `DisplayDriver` (the factory is called with no required arguments, and may take a `loc` keyword).
+
+A `Display` has a `name`, a `size` that is already rotated, `supports_partial`, a `reserved` box (already rotated, or `None`) and `push(image, region)`, which receives the whole frame and the box that changed. A display counts as having accepted a frame once `push` returned, which for a physical driver means the frame is queued on a live link. A driver that loses its link detaches its display at once, so keys stop answering what the glass showed. A display joins only by selection: the driver attaches to the host only a device that `select` named, never one that is merely plugged in, because a display decides which requests a key can answer.
+
+```toml
+[project.entry-points."agent_desk.displays"]
+my-screen = "my_screen:create_driver"
+```
+
+As of 1.0 `agent-desk devices` and `agent-desk setup` list the drivers found in this group, and the daemon runs the built-in Turing driver and the virtual display.
+
+To test a display, push frames to a fake and compare them. `tests/host_helpers.py` has `FakeDisplay`, which records every push and can be made to fail, and `tests/turing_helpers.py` has `FakeTransport` and `FakeDisplayHost`, which show how a driver is tested without a USB device.
+
+## Agent adapters
+
+- **Group:** `agent_desk.agents`.
+- **Contract:** the neutral schema in `schema/v1/` (`event.json`, `decision.json`, `quota.json`) and its Python mirror `agent_desk.core.events`. An adapter maps an agent's own hook payloads to events and a decision back to the agent's own reply.
+
+The Claude Code adapter, `agent_desk.agents.claude_code`, is the reference. `parse_hook(event_name, raw, *, now)` returns an `Event`, or an `Ignored` result with a fixed reason for anything it does not understand; it never raises and never echoes payload content. `render_decision(decision)` returns what the hook prints for an `allow` or `deny`. `parse_statusline(raw)` turns a status line payload into a quota report. A permission request has no `tool_use_id` in Claude Code, so `request_key` keys a request by session, tool name and a hash of the tool input. The mapping table is in [How it works](how-it-works.md#event-schema).
+
+```toml
+[project.entry-points."agent_desk.agents"]
+my-agent = "my_agent.adapter:create_adapter"
+```
+
+As of 1.0 the group is loaded and the schema is versioned (`schema/v2/` would be a breaking change, and `v1` keeps working), but the daemon and the `agent-desk hook` command call the Claude Code adapter directly. An adapter for another agent is a contract to build against, not yet something the daemon picks up by itself; open an issue before starting one so we agree on how it should be wired.
+
+To test an adapter, feed it recorded payloads with the secrets replaced by obvious markers, and check three things: the event it produces validates against `schema/v1/event.json` (`tests/test_events.py` shows how), a malformed payload gives `Ignored` and not an exception, and no payload text appears in the result's reason. `tests/test_claude_adapter.py` does exactly this for Claude Code.
