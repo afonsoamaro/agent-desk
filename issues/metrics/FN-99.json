@@ -1,0 +1,36 @@
+{
+  "issue": "FN-99",
+  "verdict": "approved",
+  "score": 91,
+  "attribution": "branch",
+  "dimensions": {
+    "scope": 21,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 8,
+    "discipline": 5
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "findings": { "high": 0, "medium": 1, "low": 4 },
+  "cost": {
+    "implementation_usd": 19.85,
+    "verification_usd": 4.9,
+    "total_usd": 24.75
+  },
+  "time": {
+    "wall_clock_min": 1649,
+    "active_min": 102
+  },
+  "interactions": {
+    "user_messages": 7
+  },
+  "notes": "Verified on chore/FN-99-open-repo before the visibility change, as the plan's human gate requires. The medium finding (README embeds docs/kit.jpg, not yet on the branch) was fixed before the merge in PR #74. After the owner's yes the repository went public on 2026-12-15, then secret scanning, push protection, private vulnerability reporting, a read-only workflow token, approval for outside contributors' workflows, a pull_request CI trigger (PR #75) and a ruleset on main were applied, and v1.0.0 was released with the wheel and sdist. Cost covers the branch only; the post-flip steps ran on main and the small CI branch."
+}
