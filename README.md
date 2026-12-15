@@ -4,7 +4,7 @@
 
 A physical desk companion for coding agents. When Claude Code asks permission to run a command or edit a file, agent-desk shows the request on a small screen and lets you answer with three keys and a knob on a macro pad. Without hardware, the same console runs in a browser tab. It also shows how much of your Claude Code allowance you have used.
 
-![The pad next to the Turing screen showing a request](docs/kit.jpg)
+![The pad next to the Turing screen showing the week usage view](docs/kit.jpg)
 
 The terminal prompt keeps working the whole time: the first answer wins, and if agent-desk is down, slow or confused, Claude Code asks you in the terminal as usual. agent-desk never decides on its own.
 
