@@ -15,12 +15,12 @@ Bring agent-desk to a state a stranger can install, understand and contribute to
 - `make check` green on a fresh clone. Then flip the repository to public.
 
 ## Acceptance Criteria
-- [ ] README and CONTRIBUTING written for someone with no context
-- [ ] Header art present
-- [ ] Both gitleaks scans clean
-- [ ] Planning documents contain no private project names or paths (grep list in the issue's verification)
-- [ ] Fresh-clone `make check` green
-- [ ] Repository public with the MIT license
+- [x] README and CONTRIBUTING written for someone with no context
+- [x] Header art present
+- [x] Both gitleaks scans clean
+- [x] Planning documents contain no private project names or paths (grep list in the issue's verification)
+- [x] Fresh-clone `make check` green
+- [x] Repository public with the MIT license
 
 ## Dependencies
 - Every other issue
@@ -321,3 +321,7 @@ Verdict: no secret, no file that must stay private, nothing that calls for a his
 Fresh clone of the branch from GitHub: `make install check` green (lint, mypy on 229 files, 3306 tests, build and the dist check). The wheel installed in a clean virtual environment prints `agent-desk 1.0.0` and its previews write 22, 14 and 12 frames plus the virtual display page, matching the README.
 
 FN-24 (a reserved area shaped as a notch) was opened on 2026-12-14, after this audit, from the owner's look at the Turing screen. The owner scheduled it after the release; it does not block FN-99.
+
+# After the gate
+
+The owner said yes on 2026-12-15 and the repository went public. Then: secret scanning and push protection, private vulnerability reporting, a read-only default workflow token, approval for workflows from outside contributors, a `pull_request` trigger on CI (minutes are free on a public repository and the ruleset needs the check), a ruleset on `main` (no deletion, no force push, merge-commit pull requests, `check` required), and release v1.0.0 with the wheel and sdist. With no login, the repository, the README images and the release wheel return 200, and the README install line installs `agent-desk 1.0.0`.
