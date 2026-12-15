@@ -37,7 +37,7 @@ Security = "https://github.com/afonsoamaro/agent-desk/security/policy"
 dev = [
     "ruff==0.17.1",
     "mypy==2.4.0",
-    "pytest==9.1.1",
+    "pytest==9.2.0",
     "jsonschema==4.26.0",
     "types-jsonschema==4.26.0.20261006",
     "babel==2.18.0",
