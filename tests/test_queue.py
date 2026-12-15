@@ -404,7 +404,7 @@ def test_a_listener_that_raises_does_not_stop_the_others_or_undo_the_answer(
         q = _queue(base, clock)
 
         def boom() -> None:
-            raise RuntimeError("listener bug")
+            raise RuntimeError("MARKER-7f3a")
 
         q.subscribe_changes(boom)
         calls = _watch(q)
@@ -418,6 +418,8 @@ def test_a_listener_that_raises_does_not_stop_the_others_or_undo_the_answer(
     with caplog.at_level("ERROR", logger="agent_desk.queue"):
         _run(body)
     assert "change listener failed" in caplog.text
+    assert "RuntimeError" in caplog.text
+    assert "MARKER-7f3a" not in caplog.text  # the type is logged, never the message
 
 
 # --- always allow (FN-12) -----------------------------------------------------------------

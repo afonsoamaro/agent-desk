@@ -2,6 +2,7 @@
 
 from PIL import Image
 
+from agent_desk import __version__
 from agent_desk.i18n import t
 from agent_desk.theme import Mode, get_theme
 from agent_desk.views.approval.mock import mock_models
@@ -17,7 +18,7 @@ from agent_desk.views.system.frames import (
     render_setup_test,
 )
 
-VERSION = "0.1.0"
+VERSION = __version__
 VIEW_NAME = "usage"
 ERROR_ID = "view:usage#a3f9"
 FLIPPED: dict[str, OrientationKey] = {

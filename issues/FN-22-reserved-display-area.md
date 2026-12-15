@@ -64,8 +64,8 @@ What is missing is a way to say "this part of the panel is unusable" so every fr
 - Tests: `tests/host_helpers.py` (`FakeDisplay`, host rig), `tests/turing_helpers.py` and `tests/test_turing_driver.py:372` (rotation replaces the display), `tests/test_turing_daemon.py` (daemon with a fake screen, config reload), `tests/setup_helpers.py` (`FakeDisplayProbe`, `FakeOpenedDisplay`), `tests/test_config.py` (parametrized error cases, `test_every_error_reads_in_every_locale`, round trip).
 
 ## Knowledge Registry
-- No app registry exists for agent-desk. Family `python-runtime.md` read: nothing on Pillow geometry beyond "Pillow rectangles include `x1`" (`draw.rectangle` is inclusive, `Box` here is exclusive; use `image.paste` or `Image.new(...).paste` with exclusive boxes, and subtract 1 only when calling `draw.rectangle`).
-- Implementers of `config.py` and the tests read `~/Code/afonsoamaro/.claude/knowledge/python-runtime.md` (mypy strict, `sys.platform`).
+- No app-specific registry exists for agent-desk. The general Python registry has nothing on Pillow geometry beyond "Pillow rectangles include `x1`" (`draw.rectangle` is inclusive, `Box` here is exclusive; use `image.paste` or `Image.new(...).paste` with exclusive boxes, and subtract 1 only when calling `draw.rectangle`).
+- Implementers of `config.py` and the tests: registry entries on Python runtime apply (mypy strict, `sys.platform`).
 
 ## Architecture Decisions
 - **Shape: a named corner with a width and a height.** A corner covers every blemish seen so far and keeps the reflow rule simple (drop one band); an arbitrary rectangle in the middle of the glass has no reflow that keeps a frame readable and is out of scope.

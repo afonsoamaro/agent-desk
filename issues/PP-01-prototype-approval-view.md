@@ -60,9 +60,9 @@ Render three or four layout variants of the main frame first and pick one before
 - Measured while planning (JetBrains Mono, via `ImageFont.getlength`): the advance is 0.6 em (10.8 px at 18 px, 8.4 px at 14 px); `▼ ▲ ◀ ▶ · → ● ○ ✓ ✗ │ ─ ┌ ┐ └ ┘` all exist in the bundled font (checked by rendering against the missing-glyph shape), so the knob and overflow glyphs need no fallback.
 
 ## Knowledge Registry
-- registro: portfolio `CLAUDE.md`, "Protótipo antes da tela" (the prototype answers a layout question; this frame is where a user decides whether a command runs), "Tema e design tokens" (no literal color, font size or spacing outside the theme), "Internacionalização" (every string from the catalogs, three locales).
-- registro: `~/.claude/knowledge/` and the family registry have nothing on Pillow text layout; the facts above were measured, not recalled.
-- Implementers read `~/.claude/docs/git.md` (local commit and merge after verification are pre-authorized by the user; never push).
+- Project convention: the prototype answers a layout question (this frame is where a user decides whether a command runs); no literal color, font size or spacing outside the theme; every string comes from the catalogs, three locales.
+- Registry: nothing on Pillow text layout; the facts above were measured, not recalled.
+- Implementers: local commit and merge after verification are pre-authorized by the user; never push.
 
 ## Architecture Decisions
 - **This is the real view module, not a throwaway.** PP-01's frames come from `ApprovalView.mock_frames()`, which FN-06 will keep and feed with live data. So the code is split the way FN-06 needs it: a pure view model, pure layout, and a renderer. The variants in step 1 *are* throwaway (scratchpad scripts, not committed).

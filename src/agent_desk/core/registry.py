@@ -33,8 +33,13 @@ def load_group(group: str, eps: Iterable[EntryPoint] | None = None) -> dict[str,
             continue
         try:
             loaded[ep.name] = ep.load()
-        except Exception:
-            _log.exception("plugin %r in group %s failed to load; skipped", ep.name, group)
+        except Exception as err:
+            _log.error(
+                "plugin %r in group %s failed to load; skipped (%s)",
+                ep.name,
+                group,
+                type(err).__name__,
+            )
     return loaded
 
 

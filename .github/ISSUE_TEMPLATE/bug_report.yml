@@ -1,0 +1,45 @@
+# The console shows exactly the text people must not post (commands and file contents),
+# so the form says so up front and asks only for facts that are safe to share.
+name: Bug report
+description: Something does not work as the README says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not paste commands, transcripts, decision logs, tokens or file paths from your own sessions. Describe what happened instead, or use a made-up example. For a security problem, use the private advisory form linked on the issue chooser, not this form.
+  - type: input
+    id: version
+    attributes:
+      label: agent-desk version
+      description: Output of `agent-desk --version`.
+      placeholder: agent-desk 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model
+      placeholder: macOS 27.2, Apple silicon
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Devices
+      description: Output of `agent-desk devices`. It lists USB ids and statuses, no commands.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: How you run it (terminal or `agent-desk service`), and whether the virtual display shows the same problem.

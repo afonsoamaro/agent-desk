@@ -41,9 +41,9 @@ The queue holds pending permission requests across sessions, oldest first, and r
 - `tests/daemon_helpers.py`: `RunningDaemon`, `short_dir`. `tests/test_broker.py`: style of async broker tests (`asyncio.run(body())`).
 
 ## Knowledge Registry
-- registro: `~/.claude/knowledge/claude-code.md`, "Hook `PermissionRequest` que bloqueia não esconde o prompt do terminal, e a resposta no terminal não cancela o hook": a resolution coming from the terminal is inferred from `PostToolUse` / `PermissionDenied` / `Stop`, never from the hook returning.
-- registro: portfolio `CLAUDE.md`, "Segurança": no secret or raw command in logs; `tool_input` is user content.
-- Implementers read `~/.claude/docs/git.md` (commits happen after verification, with the user's standing OK for local commit and merge; never push).
+- Registry entry on Claude Code hooks: a blocking `PermissionRequest` hook does not hide the terminal prompt, and answering in the terminal does not cancel the hook. A resolution coming from the terminal is inferred from `PostToolUse` / `PermissionDenied` / `Stop`, never from the hook returning.
+- Project convention (security): no secret or raw command in logs; `tool_input` is user content.
+- Implementers: commits happen after verification, with the user's standing OK for local commit and merge; never push.
 
 ## Architecture Decisions
 - **`ApprovalQueue` (`daemon/queue.py`) is a facade over `Broker`, plus a cursor and the log hook-up.** It does not keep its own list: `Broker.pending()` is the ordered list. Operations: `add(event) -> Pending`, `resolve(pending_id, decision) -> Resolution`, `defer(pending_id) -> bool`, `on_terminal_event(request_key)`, `on_stop(session_id)`, `on_session_end(session_id)`, `shutdown()`, and for navigation `count`, `head()` (oldest), `current()`, `index()` (1-based position of `current`), `next()`, `previous()`.

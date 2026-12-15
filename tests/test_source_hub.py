@@ -768,3 +768,19 @@ def test_too_many_refused_answers_disable_a_source_as_flood() -> None:
             assert h.hub.state("other") == "running"
 
     run(body)
+
+
+def test_a_failing_status_callback_logs_the_type_and_not_the_message(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def boom(*_args: object) -> None:
+        raise RuntimeError("MARKER-7f3a")
+
+    with short_dir() as base:
+        queue = ApprovalQueue(Broker(), DecisionLog(base / "data"))
+        hub = SourceHub(queue, [], limits=FAST, on_status=boom)
+        with caplog.at_level("ERROR", logger="agent_desk.sources"):
+            hub._status("phone", "started")
+    assert "source status callback failed" in caplog.text
+    assert "RuntimeError" in caplog.text
+    assert "MARKER-7f3a" not in caplog.text

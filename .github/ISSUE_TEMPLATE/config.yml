@@ -1,0 +1,6 @@
+# Blank issues stay on. A vulnerability goes to the private advisory form, not to a public issue.
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/afonsoamaro/agent-desk/security/advisories/new
+    about: Report a security problem privately. Do not open a public issue for it.

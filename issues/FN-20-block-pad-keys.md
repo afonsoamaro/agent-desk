@@ -58,8 +58,8 @@ The same spike found a way out without root: a per-device `UserKeyMapping` set t
 - Tests: `tests/ch57x_helpers.py` (`FakeBackend`, `PAD`, `TWIN`, `PORT_A/B/C`), `tests/test_ch57x_driver.py` (loop-thread delivery, replug, two pads), `tests/test_ch57x_tool.py` (fake `Runner`), `tests/test_input_daemon.py:135` (daemon stop stops every driver).
 
 ## Knowledge Registry
-- Relied on: `~/.claude/knowledge/macos.md`, entry "Tecla de pad lida em modo compartilhado ainda chega ao app em foco; `hidutil` `UserKeyMapping` por aparelho bloqueia sem root e o IOKit continua lendo" (the mapping, `0x700000000` as destination, no sudo, lost on replug, clear with `[]`), and "iTerm2 manda F13–F20 como sequências com Shift, e o F20 como Ctrl+P".
-- Implementers of `block.py` and its tests read `~/Code/afonsoamaro/.claude/knowledge/python-runtime.md` (the `subprocess`/Ctrl+C entry, `sys.platform` and mypy).
+- Relied on, registry entries on macOS: a pad key read in shared mode still reaches the focused app, and a per-device `hidutil` `UserKeyMapping` blocks it without root while IOKit keeps reading (the mapping, `0x700000000` as destination, no sudo, lost on replug, clear with `[]`); and iTerm2 sends F13 to F20 as sequences with Shift, with F20 as Ctrl+P.
+- Implementers of `block.py` and its tests: registry entries on Python runtime apply (`subprocess.run` kills the child on Ctrl+C, `sys.platform` and mypy).
 - Measured while planning (2026-12-09, macOS 27, no pad plugged in): `hidutil property --matching` accepts decimal numbers and `LocationID`; when nothing matches it exits 0 and prints nothing. So the exit code never proves the mapping took: the plan confirms with `--get`. Becomes a registry entry once step 1 confirms the `--get` output with the pad.
 
 ## Architecture Decisions

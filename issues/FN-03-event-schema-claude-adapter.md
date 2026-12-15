@@ -46,10 +46,10 @@ sim: this is the shared contract every adapter, view and plugin reads.
 - Nothing exists for events or hashing yet; no duplicate to avoid.
 
 ## Knowledge Registry
-- registro: `~/.claude/knowledge/claude-code.md`, entries "Hook `PermissionRequest` que bloqueia não esconde o prompt do terminal, e a resposta no terminal não cancela o hook" (why `permission_resolved` comes from `PostToolUse`/`PermissionDenied`/`Stop`, not from the hook returning) and "O `allow` de um hook `PermissionRequest` passa por cima de regra `ask`" (why `allow` output is built in exactly one place).
-- registro: same file, the WebFetch-summarizes-hooks-wrong entry: fetch the doc with `curl`.
-- registro: `~/Code/afonsoamaro/.claude/knowledge/python-runtime.md` (regex and untrusted-text entries): payloads are untrusted input; no regex over `tool_input`.
-- Implementers read `~/.claude/docs/git.md` (no commit without asking).
+- Registry entry on Claude Code hooks: a blocking `PermissionRequest` hook does not hide the terminal prompt, and answering in the terminal does not cancel the hook (why `permission_resolved` comes from `PostToolUse`/`PermissionDenied`/`Stop`, not from the hook returning). Also, an `allow` from a `PermissionRequest` hook overrides an `ask` rule (why `allow` output is built in exactly one place).
+- Known: WebFetch summarizes hook documentation wrongly; fetch the doc with `curl`.
+- Registry entry on Python runtime (regex and untrusted text): payloads are untrusted input; no regex over `tool_input`.
+- Implementers: no commit without asking.
 
 ## Architecture Decisions
 - **Layout.** Schema files at the repo root, `schema/v1/event.json` and `schema/v1/decision.json` (JSON Schema draft 2020-12, with `$schema` and `$id`). They are not packaged in the wheel: they are the language-neutral contract, read by tests from the repo root. Python mirrors them in `core/events.py`. The adapter is `agents/claude_code.py`.

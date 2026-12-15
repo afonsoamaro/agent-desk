@@ -43,17 +43,16 @@ Version agent-desk and publish it to GitHub with the issues tracked there. The r
 - Planning text is already free of other projects' names and local paths (grep run while planning: no hits), so the mirror can go out as is.
 
 ## Knowledge Registry
-- `~/.claude/docs/git.md`: explicit `git add` paths only, branch off with the right tracking, `--force-with-lease`. Read before running git.
-- `~/.claude/knowledge/git.md`: "`git add` explícito esquece o lockfile". Here that means `uv.lock` must be in the explicit list.
-- `~/.claude/knowledge/security-scanning.md`: gitleaks `git`/`dir` usage and the `.gitleaksignore` fingerprint flow, in case a false positive shows up.
-- Portfolio `CLAUDE.md`, "Git no portfólio": branch before the first commit of each task, `--no-ff` merge later. Does not apply to the initial commit on `main`.
+- Known: with explicit `git add` paths, a lockfile is easy to forget. Here that means `uv.lock` must be in the explicit list.
+- Known: gitleaks has `git` and `dir` subcommands (no `detect`), and a false positive is handled with a `.gitleaksignore` fingerprint.
+- Project convention: branch before the first commit of each task, `--no-ff` merge later. Does not apply to the initial commit on `main`. Git rules: explicit `git add` paths only, branch off with the right tracking, `--force-with-lease`.
 
 ## Architecture Decisions
-- **Repo name `afonsoamaro/agent-desk`**, private, same owner as the other portfolio repos. Created with `gh repo create afonsoamaro/agent-desk --private --source . --remote origin` (no `--push`, the push is a separate confirmed step).
+- **Repo name `afonsoamaro/agent-desk`**, private, same owner as the owner's other repositories. Created with `gh repo create afonsoamaro/agent-desk --private --source . --remote origin` (no `--push`, the push is a separate confirmed step).
 - **Default branch `main`**: `git init -b main`.
 - **Env var names**, following the standards instead of inventing prefixes where a standard exists: `OTEL_SERVICE_NAME`, `OTEL_TRACES_EXPORTER`, `OTEL_EXPORTER_OTLP_ENDPOINT` (OpenTelemetry's own names), and `AGENT_DESK_CONFIG` for the config path override. FN-01 is the issue that wires telemetry and config; if it ends up reading another variable, FN-01 adds it to `.env.example` in the same change.
 - **`.env.example` is a template only**: no value that looks like a secret, every line commented with what it does.
-- **AI-assistant files stay out of the commit and out of `.gitignore`**: `CLAUDE.md`, `CLAUDE.local.md` and `.claude/` go in `.git/info/exclude`, per the git doc. None exist in this directory today, so this is a one-line safeguard.
+- **AI-assistant files (`CLAUDE.md`, `.claude/`) are kept out of git**: `CLAUDE.md`, `CLAUDE.local.md` and `.claude/` go in `.git/info/exclude`, not in `.gitignore`. None exist in this directory today, so this is a one-line safeguard.
 - **The mirror is a one-off shell loop**, not a committed script: it runs once, and a script in the repo would be one more thing to keep working.
 - **Tracking issue = `_index.md` verbatim**, titled `Tracking: issue index`. After mirroring, each row's status is updated by editing the tracking issue, not by closing issues, until a later issue changes that.
 - **Labels**: `prototype`, `functional`, `security`, `checkpoint`, derived from the filename prefix and from the words `security`/`checkpoint` in the `_index.md` row name. Created with `gh label create` first; missing labels make `gh issue create` fail.
@@ -65,7 +64,7 @@ Version agent-desk and publish it to GitHub with the issues tracked there. The r
 | `.env.example` | Placeholders for the four variables above |
 
 ### LICENSE
-- Copy the structure of the portfolio's open-source sibling `LICENSE` (standard MIT text, year 2026, same holder line). Do not edit the legal text.
+- Copy the structure of an existing open-source MIT `LICENSE` (standard MIT text, year 2026, same holder line). Do not edit the legal text.
 
 ### .env.example
 - Pattern to copy: commented sections with a short rationale per variable, as in the sibling's `.env.example`.
@@ -117,7 +116,7 @@ Riskiest first: the scan and the exact file list, because everything after publi
 5. `gitleaks git . -v` on the history. Clean.
 6. **Ask the user before publishing**, then `gh repo create afonsoamaro/agent-desk --private --source . --remote origin --description "<one line from README>"` and `git push -u origin main`.
 7. Create the four labels, then mirror: for each `issues/FN-*.md` and `issues/PP-*.md`, `gh issue create --title "[ID] name" --body-file <file> --label <labels>`. The title is the file's first heading. Then `gh issue create --title "Tracking: issue index" --body-file issues/_index.md`. Ask the user once before this step, since it posts 25 issues.
-8. Working branch for the next issue: `git checkout -b feat/FN-01-scaffold --no-track` (or no `-b` remote tracking at all, per `git.md`).
+8. Working branch for the next issue: `git checkout -b feat/FN-01-scaffold --no-track` (or no remote tracking at all).
 9. Update `_index.md` row FN-00b to `done` only through `/verify-it`, not here.
 
 ## Security Considerations

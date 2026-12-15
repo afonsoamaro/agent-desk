@@ -296,3 +296,28 @@ README outline (in this order, each short): header image; one paragraph on what 
 
 ## Checkpoint
 - `Checkpoint: sim`, after step 1. Show the owner the release audit and the history verdict before any file is changed: a real secret, a file that must not be public, or a rewrite verdict changes every later step. Run `check` on the untouched branch, then stop and ask whether to continue.
+
+---
+
+# Release audit
+
+Run on 2026-12-13 on `chore/FN-99-open-repo`, before any file was changed. The owner asked to carry on through the work before the visibility change without stopping at the checkpoint; the gate before the flip stays.
+
+- `gitleaks git` over all refs: 185 commits scanned, no leaks. `gitleaks dir`: about 27 MB scanned, no leaks.
+- `uv audit`: no known vulnerabilities in 41 packages.
+- opengrep (Python rules, security category): four results, all false positives. `insecure-file-permissions` at `daemon/decision_log.py:50` and `daemon/transport.py:105` is a `chmod` to `0o700` that tightens permissions. `non-literal-import` at `cli.py:108` imports a module named in the fixed `_ENGINE_PREVIEWS` table. `dangerous-subprocess-use-audit` at `inputs/ch57x/tool.py:72` runs a fixed argv with no shell. Files opengrep could not fully parse were read by hand: the only process calls are that one and `service/launchd.py` (absolute `launchctl`, list argv, minimal environment); no `eval`, `exec`, `pickle` or `shell=True`.
+- Tracked files matching the forbidden list: only the seven `.jsonl` fixtures under `tests/fixtures/transcripts/`, which are synthetic (`/work/...` and `/home/dev` paths, "generic reply" text). Accepted.
+- History inventory: no file was ever deleted; the two files added and no longer in the tree were renamed (`views/usage/numbers.py` and its test). Largest blobs are the bundled fonts and the lock file.
+- IPv4 literals: loopback addresses and the allowed test values; `1.2.3.4` is part of a USB port path in a test, not an address.
+- Device serials: the one serial on the bus is the Turing screen's `USB35INCHIPSV2`, the same string on every unit of the model and already documented. No other serial in the tree or the history.
+- Commit authors: 187 commits with the personal address, 50 with the GitHub noreply address. Owner's call at the gate (default: accepted).
+- Remote branches that become public: 49.
+- Public-text scan of the tree: the private citations found in 12 issue files (registry paths, internal convention files, Portuguese registry titles and option labels) were rewritten. What remains is false positives: public Claude Code and macOS paths, fixture homes, quoted pt-BR catalog strings, the "Type" label, mock project names, a competitor in `DISCOVERY.md` and two ordinary words.
+- Commit messages: clean (the only email hits are Dependabot's sign-off lines).
+- GitHub texts: issue #2's body carries the same private citations the FN-00b file had; pull request #51's body cites a file in a private repository. Both are fixed by an owner-confirmed body edit; the edit history stays visible as accepted residue.
+
+Verdict: no secret, no file that must stay private, nothing that calls for a history rewrite. Old versions of issue files keep private references in history: accepted residue, counted above.
+
+Fresh clone of the branch from GitHub: `make install check` green (lint, mypy on 229 files, 3306 tests, build and the dist check). The wheel installed in a clean virtual environment prints `agent-desk 1.0.0` and its previews write 22, 14 and 12 frames plus the virtual display page, matching the README.
+
+FN-24 (a reserved area shaped as a notch) was opened on 2026-12-14, after this audit, from the owner's look at the Turing screen. The owner scheduled it after the release; it does not block FN-99.
