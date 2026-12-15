@@ -19,7 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "pillow==13.0.0",
-    "numpy==2.5.4",
+    "numpy==2.5.5",
     "pyserial==3.5",
     "tomli-w==1.2.0",
     "opentelemetry-sdk==1.45.2",
