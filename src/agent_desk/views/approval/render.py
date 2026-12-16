@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 
 from PIL import Image, ImageDraw, ImageFont
 
+from agent_desk.core.displays import Box
 from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.approval.content import format_age
@@ -16,6 +17,7 @@ from agent_desk.views.approval.layout import Line, layout_body
 from agent_desk.views.approval.model import ApprovalModel
 from agent_desk.views.contract import KNOB, Bindings, with_knob_hint
 from agent_desk.views.fonts import font
+from agent_desk.views.notch import span, touches_top
 from agent_desk.views.orientation import SIZES, Orientation, orientation_of
 from agent_desk.views.quota import Quota, draw_compact
 from agent_desk.views.strip import Binding, draw_strip
@@ -26,6 +28,7 @@ Segment = tuple[str, str]  # (text, color)
 
 GUTTER_COLUMNS = 2
 CONTINUATION = "↪"
+SESSION_MIN = 8  # glyphs of the session name a header beside a notch must still show
 BOLD_STYLES = frozenset({"tool", "heading"})
 
 
@@ -100,18 +103,28 @@ def _draw_header(
     size: tuple[int, int],
     theme: Theme,
     loc: str | None,
+    notch: Box | None = None,
 ) -> int:
-    """Draw the header and its divider; return the y where the content starts."""
-    width = size[0]
+    """Draw the header and its divider; return the y where the content starts.
+
+    Beside a top `notch` the header takes the width the notch leaves; when its counter, age and a
+    readable part of the session name do not fit there, the header starts below the notch."""
     orientation = orientation_of(size)
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     bold, regular = font("bold", fonts.small), font("regular", fonts.small)
     row = fonts.small + space.xs
-    left, right = space.md, width - space.md
     counter = t("approval.counter", loc, index=model.index, count=model.count)
     age = t("approval.waiting", loc, age=format_age(model.age_seconds))
-    age_x = right - regular.getlength(age)
     y = space.sm
+    if notch is not None and touches_top(notch):
+        beside = span(size, notch, y, y + row, space.md, space.sm)
+        # the session name must keep a readable part (`SESSION_MIN` glyphs) beside the notch
+        session_min = min(bold.getlength(model.session_label), SESSION_MIN * bold.getlength("M"))
+        need = bold.getlength(counter) + space.md + session_min + space.sm
+        if beside[1] - beside[0] < need + regular.getlength(age):
+            y = notch[3] + space.sm
+    left, right = span(size, notch, y, y + row, space.md, space.sm)
+    age_x = right - regular.getlength(age)
 
     draw.text((left, y), counter, font=bold, fill=palette.primary)
     x = left + bold.getlength(counter) + space.md
@@ -134,10 +147,12 @@ def _draw_header(
                 )
         else:
             y += row
-            task = fit_text(model.description, regular, right - left)
-            draw.text((left, y), task, font=regular, fill=palette.muted_foreground)
+            second = span(size, notch, y, y + row, space.md, space.sm)
+            task = fit_text(model.description, regular, second[1] - second[0])
+            draw.text((second[0], y), task, font=regular, fill=palette.muted_foreground)
     y += row + space.sm
-    draw.line((left, y, right, y), fill=palette.border)
+    line = span(size, notch, y, y + 1, space.md, space.sm)
+    draw.line((line[0], y, line[1], y), fill=palette.border)
     return y + space.sm
 
 
@@ -184,6 +199,7 @@ def render_frame(
     theme: Theme,
     loc: str | None = None,
     quota: Quota | None = None,
+    notch: Box | None = None,
 ) -> RenderedFrame:
     """Draw a frame at any display size, and say how much of the card did not fit.
 
@@ -192,16 +208,20 @@ def render_frame(
     frame is drawn with the plain hint first and with the "always" hint only when that still
     leaves nothing hidden.
 
+    With a `notch` (a box of the frame that must stay background) every element lays out around
+    it: the header, the strip and the quota row use the width beside it, and the card is cut
+    square at that corner with its text rows sized to what is left of each.
+
     With a `quota`, the row right above the strip holds the quota indicator and the card ends
     above it; without one (until FN-18 wires the numbers) the frame is as before."""
     if model is not None and model.offer and not model.confirming:
-        plain = _draw(model, size, theme, loc, quota, offered=False)
+        plain = _draw(model, size, theme, loc, quota, notch, offered=False)
         if plain.hidden_below == 0:
-            hinted = _draw(model, size, theme, loc, quota, offered=True)
+            hinted = _draw(model, size, theme, loc, quota, notch, offered=True)
             if hinted.hidden_below == 0:
                 return hinted
         return plain
-    return _draw(model, size, theme, loc, quota, offered=False)
+    return _draw(model, size, theme, loc, quota, notch, offered=False)
 
 
 def _draw(
@@ -210,6 +230,7 @@ def _draw(
     theme: Theme,
     loc: str | None,
     quota: Quota | None,
+    notch: Box | None,
     *,
     offered: bool,
 ) -> RenderedFrame:
@@ -228,31 +249,76 @@ def _draw(
         loc=loc,
         offered=offered,
     )
-    strip_top = draw_strip(draw, theme, size, strip.keys, strip.hint, strip.hint_short)
+    strip_top = draw_strip(draw, theme, size, strip.keys, strip.hint, strip.hint_short, notch)
     if quota is not None:
-        strip_top = draw_compact(draw, theme, size, strip_top, quota, loc)
+        strip_top = draw_compact(draw, theme, size, strip_top, quota, loc, notch=notch)
 
     if model is None:
         title = font("regular", fonts.title)
-        message = wrap_chars(t("approval.empty", loc), columns_for(title, width - 2 * space.md))
         line_height = fonts.title + space.xs
+        margin = space.md
+        text = t("approval.empty", loc)
+
+        def narrowest(top: float, count: int) -> tuple[int, int]:
+            """The x range every one of the `count` rows from `top` may use."""
+            spans = [
+                span(
+                    size,
+                    notch,
+                    top + i * line_height,
+                    top + (i + 1) * line_height,
+                    margin,
+                    space.sm,
+                )
+                for i in range(count)
+            ]
+            return max(s[0] for s in spans), min(s[1] for s in spans)
+
+        message = wrap_chars(text, columns_for(title, width - 2 * margin))
+        for _ in range(4):  # the wrap width and the block's top depend on each other
+            block_top = (strip_top - line_height * len(message)) / 2
+            lo, hi = narrowest(block_top, len(message))
+            again = wrap_chars(text, columns_for(title, hi - lo))
+            if len(again) == len(message):
+                break
+            message = again
         y = (strip_top - line_height * len(message)) / 2
-        for text in message:
-            x = (width - title.getlength(text)) / 2
-            draw.text((x, y), text, font=title, fill=palette.muted_foreground)
+        for line_text in message:
+            lo, hi = span(size, notch, y, y + line_height, margin, space.sm)
+            x = lo + (hi - lo - title.getlength(line_text)) / 2
+            draw.text((x, y), line_text, font=title, fill=palette.muted_foreground)
             y += line_height
         return RenderedFrame(image, 0)
 
-    content_top = _draw_header(draw, model, size, theme, loc)
+    content_top = _draw_header(draw, model, size, theme, loc, notch)
     # Pillow rectangles include their last pixel, so the right edge is one short of the margin.
     card = (space.sm, content_top, width - space.sm - 1, strip_top - space.sm)
     draw.rounded_rectangle(card, radius=theme.material.radius, fill=palette.muted)
-    x0, x1 = card[0] + space.sm, card[2] - space.sm
     advance = regular.getlength("M")
     gutter = GUTTER_COLUMNS * advance
+    x0, x1 = card[0] + space.sm, card[2] - space.sm
     columns = columns_for(regular, x1 - x0 - gutter)
-    y = card[1] + space.sm
-    rows_fit = max(1, int((card[3] - space.sm - y) // row))
+    top = card[1] + space.sm
+    rows_fit = max(1, int((card[3] - space.sm - top) // row))
+
+    slot_left: list[int] = [x0] * rows_fit
+    slots: list[int] | None = None
+    if notch is not None:
+        cut = (
+            max(card[0], notch[0] - space.sm),
+            max(card[1], notch[1] - space.sm),
+            min(card[2], notch[2] + space.sm - 1),
+            min(card[3], notch[3] + space.sm - 1),
+        )
+        if cut[0] <= cut[2] and cut[1] <= cut[3]:
+            draw.rectangle(cut, fill=palette.background)
+        slots = []
+        for i in range(rows_fit):
+            top_i = top + i * row
+            left_i, right_i = span(size, notch, top_i, top_i + row, 2 * space.sm, space.sm)
+            slot_left[i] = left_i
+            room = right_i - left_i - gutter
+            slots.append(columns_for(regular, room) if room >= 4 * advance else 0)
 
     shown = layout_body(
         _lines(model, loc),
@@ -260,17 +326,20 @@ def _draw(
         rows_fit,
         model.scroll,
         lambda n: t("approval.overflow", loc, count=n),
+        slots,
     )
     colors = _style_colors(theme)
-    for item in shown.visible:
+    for index, item in enumerate(shown.visible):
+        place = shown.positions[index] if shown.positions else index
+        y, x = top + place * row, slot_left[place]
         face = font("bold" if item.style in BOLD_STYLES else "regular", fonts.small)
         if item.continued:
-            draw.text((x0, y), CONTINUATION, font=regular, fill=palette.muted_foreground)
+            draw.text((x, y), CONTINUATION, font=regular, fill=palette.muted_foreground)
         elif item.style == "prompt":
-            draw.text((x0, y), "$", font=font("bold", fonts.small), fill=palette.primary)
-        draw.text((x0 + gutter, y), item.text, font=face, fill=colors[item.style])
-        y += row
-    for text in shown.indicator:
-        draw.text((x0, y), text, font=regular, fill=palette.warning)
-        y += row
+            draw.text((x, y), "$", font=font("bold", fonts.small), fill=palette.primary)
+        draw.text((x + gutter, y), item.text, font=face, fill=colors[item.style])
+    first = shown.indicator_at if shown.indicator_at is not None else len(shown.visible)
+    for index, text in enumerate(shown.indicator):
+        place = first + index
+        draw.text((slot_left[place], top + place * row), text, font=regular, fill=palette.warning)
     return RenderedFrame(image, shown.hidden_below, offered)

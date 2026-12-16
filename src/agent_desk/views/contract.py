@@ -17,6 +17,7 @@ from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 
+from agent_desk.core.displays import Box
 from agent_desk.core.inputs import GenericInput
 from agent_desk.core.usage import UsageData
 from agent_desk.i18n import t
@@ -77,6 +78,10 @@ class ViewState:
     quota: Quota = Quota(None, None)
     # When each shown window resets, in local time (session, week); None where it is not known.
     quota_resets: tuple[datetime.datetime | None, datetime.datetime | None] = (None, None)
+    # The reserved box of the display being drawn, in frame coordinates, or None. A view that
+    # supports it draws around it and leaves it as background; the host checks the frame and
+    # lays out a view that draws in it beside it instead (the band of `views.reserved.place`).
+    notch: Box | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +159,7 @@ class LiveView(Protocol):
     """A view the host can run."""
 
     def render(self, size: tuple[int, int], state: ViewState) -> Image:
-        """Draw a frame of exactly `size`."""
+        """Draw a frame of exactly `size`. With `state.notch`, leave that box as background."""
         ...
 
     def on_input(self, input: GenericInput, state: ViewState) -> Action | None:

@@ -23,7 +23,7 @@ from agent_desk.safe_text import visible
 from agent_desk.setup.answers import WORDS, YES_NO, meaning
 from agent_desk.setup.model import next_rotation, rotation_label
 from agent_desk.theme import Theme
-from agent_desk.views.reserved import mark, place
+from agent_desk.views.reserved import mark
 from agent_desk.views.system.frames import render_setup_key, render_setup_test
 
 NAME_CHARS = 64
@@ -104,12 +104,7 @@ def _open_test(
         size = opened.size
         label = rotation_label(size, rotation)
         box = None if reserved is None else frame_box(reserved, rotation, size)
-        image = place(
-            size,
-            box,
-            theme.palette.background,
-            lambda inner: render_setup_test(inner, theme, loc, label),
-        )
+        image = render_setup_test(size, theme, loc, label, notch=box)
         if box is not None:
             mark(image, box, theme.palette.warning)
         opened.push(image, None)

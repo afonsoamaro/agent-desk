@@ -285,3 +285,60 @@ def test_hostile_characters_in_option_keys_and_values_are_made_visible(
     hostile = render(model("timeout‮: 5\x1b[2J"), orientation, THEME, "en")
     escaped = render(model("timeout<U+202E>: 5^[[2J"), orientation, THEME, "en")
     assert hostile.tobytes() == escaped.tobytes()
+
+
+def test_slots_none_matches_the_plain_layout() -> None:
+    lines = _lines(30)
+    plain = layout_body(lines, 40, 10, 5, _overflow)
+    assert plain.positions == ()
+    assert layout_body(lines, 40, 10, 5, _overflow, None) == plain
+
+
+def test_slots_skip_a_slot_that_cannot_hold_the_row() -> None:
+    lines = [Line("a" * 30), Line("short"), Line("b" * 30)]
+    layout = layout_body(lines, 40, 5, 0, _overflow, [40, 10, 40, 40, 40])
+    assert [row.text for row in layout.visible] == ["a" * 30, "short", "b" * 30]
+    assert layout.positions == (0, 1, 2)
+    layout = layout_body([Line("x" * 30), Line("y" * 30)], 40, 4, 0, _overflow, [40, 10, 40, 40])
+    assert layout.positions == (0, 2)
+    assert layout.hidden_below == 0
+
+
+def test_slots_keep_row_order_and_cut_at_the_first_row_that_fits_nowhere() -> None:
+    lines = [Line("a" * 30), Line("b" * 30), Line("c" * 30)]
+    layout = layout_body(lines, 40, 4, 0, _overflow, [40, 10, 10, 40])
+    assert [row.text[0] for row in layout.visible] == ["a"]
+    assert layout.hidden_below == 2
+    assert layout.positions == (0,)
+
+
+def test_slots_indicator_fits_the_narrowest_slot_it_uses() -> None:
+    message = _overflow(99)
+    slots = [40, 40, 40, 12, 12]
+    layout = layout_body(_lines(30), 40, len(slots), 0, _overflow, slots)
+    assert layout.hidden_below > 0
+    assert layout.indicator
+    first = layout.indicator_at
+    assert first is not None
+    assert all(len(text) <= slots[first + i] for i, text in enumerate(layout.indicator))
+    assert "".join(layout.indicator).replace(" ", "") != ""
+    assert len(layout.indicator) == 1 and len(message) <= slots[first]  # moved to a wide slot
+    assert max(layout.positions, default=-1) < first
+    assert len(layout.visible) + layout.hidden_below + layout.hidden_above == 30
+
+
+def test_with_slots_the_indicator_is_one_line_right_after_the_last_row() -> None:
+    lines = [Line("x" * 30) for _ in range(10)]
+    shown = layout_body(
+        lines, 40, 5, 0, lambda n: f"more {n} rows below", slots=[40, 40, 40, 12, 12]
+    )
+    assert len(shown.indicator) == 1
+    assert shown.indicator_at == shown.positions[-1] + 1
+    assert shown.indicator_at is not None and shown.indicator_at <= 2
+
+
+def test_with_slots_and_no_slot_wide_enough_the_indicator_wraps_into_the_last_slots() -> None:
+    lines = [Line("x" * 5) for _ in range(10)]
+    shown = layout_body(lines, 8, 4, 0, lambda n: f"more {n} rows", slots=[8, 8, 8, 8])
+    assert len(shown.indicator) == 2
+    assert shown.indicator_at == 2
