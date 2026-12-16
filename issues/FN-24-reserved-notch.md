@@ -17,12 +17,12 @@ What the owner wants is the corner only: the frame keeps its full width and heig
 - The README section on the reserved area describes the notch instead of the dropped band.
 
 ## Acceptance Criteria
-- [ ] For each of the four rotations, with a reserved corner, every view renders no foreground pixel inside the notch (tests on the rendered images)
-- [ ] The same views without a reserved area render the same pixels as before (golden comparison)
-- [ ] A frame with a reserved corner keeps content in the rows and columns outside the notch (test: foreground pixels exist both left of and above the notch)
-- [ ] A reserved area that is too large is refused by config validation with the key named
+- [x] For each of the four rotations, with a reserved corner, every view renders no foreground pixel inside the notch (tests on the rendered images)
+- [x] The same views without a reserved area render the same pixels as before (golden comparison)
+- [x] A frame with a reserved corner keeps content in the rows and columns outside the notch (test: foreground pixels exist both left of and above the notch)
+- [x] A reserved area that is too large is refused by config validation with the key named
 - [ ] Manual check on the Turing screen at rotation 0 with the measured blemish: no information over it, and no band of the screen left empty
-- [ ] `make check` green
+- [x] `make check` green
 
 ## Dependencies
 - FN-22

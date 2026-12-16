@@ -1,0 +1,40 @@
+{
+  "issue": "FN-24",
+  "verdict": "approved",
+  "score": 94,
+  "attribution": "branch",
+  "rounds": 2,
+  "dimensions": {
+    "scope": 24,
+    "tests": 19,
+    "security": 15,
+    "reuse": 14,
+    "architecture": 9,
+    "guidelines": 10,
+    "discipline": 3
+  },
+  "vetoes": [],
+  "checks": {
+    "lint": "pass",
+    "typecheck": "pass",
+    "test": "pass",
+    "build": "pass"
+  },
+  "output": {
+    "rounds": 2,
+    "findings": { "high": 0, "medium": 0, "low": 3 }
+  },
+  "cost": {
+    "implementation_usd": 14.8,
+    "verification_usd": 9.59,
+    "total_usd": 24.38
+  },
+  "time": {
+    "wall_clock_min": 808,
+    "active_min": 48
+  },
+  "interactions": {
+    "user_messages": 12
+  },
+  "notes": "Round 1 scored 96 with no veto; the output critic found two medium issues (the session name collapsing to an ellipsis beside a top notch at rotation 270, and the overflow hint flush against or wrapped beside the notch). The owner chose a second round, which fixed both; round 2 scored 94 with only low findings. Without a reserved area, all 144 preview frames are byte-identical to main (golden.sh, both verifiers reran it). The manual check on the Turing screen is pending the owner, after the merge."
+}
