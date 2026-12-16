@@ -26,6 +26,7 @@ rotation is never dropped. See docs/decisions/0002-quiet-after-screen-change.md.
 
 import asyncio
 import copy
+import dataclasses
 import datetime
 import hashlib
 import logging
@@ -55,7 +56,7 @@ from agent_desk.views.contract import (
 )
 from agent_desk.views.quota import Resets
 from agent_desk.views.quota_text import Quota
-from agent_desk.views.reserved import place
+from agent_desk.views.reserved import clear, place
 from agent_desk.views.strip import Binding
 from agent_desk.views.system.frames import render_error
 
@@ -100,6 +101,8 @@ class ViewHost:
         self._quiet_from: float | None = None  # when the screen last changed or a key was dropped
         self._active: str | None = self._order[0] if self._order else None
         self._error: tuple[str, str] | None = None  # (view name, error id) on screen
+        # (view name, reserved box) of views that drew in a reserved box: laid out beside it
+        self._banded: set[tuple[str, Box]] = set()
         self._preempted = False
         self._return_to: str | None = None
         self._displays: list[Display] = []
@@ -445,34 +448,47 @@ class ViewHost:
         return True
 
     def _compose(self, display: Display, state: ViewState) -> Image.Image:
-        """The frame for `display`, laid out beside its reserved area when it has one."""
+        """The frame for `display`, drawn around its reserved area when it has one."""
         background = self._theme.palette.background
         while True:
             if self._error is not None:
                 failed, error_id = self._error
-                return place(
-                    display.size,
-                    display.reserved,
-                    background,
-                    partial(self._render_error, failed, error_id, state),
+                return self._around(
+                    display, state, "", partial(self._render_error, failed, error_id)
                 )
             name = self._active
             if name is None:
                 return Image.new("RGB", display.size, background)
             try:
-                return place(
-                    display.size,
-                    display.reserved,
-                    background,
-                    partial(self._render_view, name, state=state),
-                )
+                return self._around(display, state, name, partial(self._render_view, name))
             except Exception as exc:
                 self._disable(name, "render", exc)
 
-    def _render_error(
-        self, failed: str, error_id: str, state: ViewState, size: tuple[int, int]
+    def _around(
+        self,
+        display: Display,
+        state: ViewState,
+        name: str,
+        draw: Callable[[tuple[int, int], ViewState], Image.Image],
     ) -> Image.Image:
-        return render_error(size, self._theme, self._loc, failed, error_id, state.quota)
+        """Draw at the full size with the reserved box as a notch; a frame that draws in it is
+        drawn again beside it (`place`), and so is that view from then on."""
+        box = display.reserved
+        background = self._theme.palette.background
+        if box is not None and (name, box) not in self._banded:
+            image = draw(display.size, dataclasses.replace(state, notch=box))
+            if clear(image, box, background):
+                return image
+            self._banded.add((name, box))
+            _log.warning("view %s draws in the reserved area; laid out beside it", name or "error")
+        return place(display.size, box, background, lambda size: draw(size, state))
+
+    def _render_error(
+        self, failed: str, error_id: str, size: tuple[int, int], state: ViewState
+    ) -> Image.Image:
+        return render_error(
+            size, self._theme, self._loc, failed, error_id, state.quota, notch=state.notch
+        )
 
     def _render_view(self, name: str, size: tuple[int, int], state: ViewState) -> Image.Image:
         image = self._views[name].render(size, state)

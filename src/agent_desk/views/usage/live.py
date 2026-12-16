@@ -45,6 +45,7 @@ class UsageLiveView(BaseLiveView):
             notice=notice,
             period=self._period,
             resets=state.quota_resets,
+            notch=state.notch,
         )
 
     def state_key(self, state: ViewState) -> Hashable:

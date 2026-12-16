@@ -35,6 +35,8 @@ class BodyLayout:
     hidden_above: int
     hidden_below: int
     indicator: tuple[str, ...]  # wrapped overflow message, empty when everything fits
+    # With slots: the slot of each visible row. The indicator takes the last slots.
+    positions: tuple[int, ...] = ()
 
 
 def layout_body(
@@ -43,13 +45,21 @@ def layout_body(
     max_lines: int,
     scroll: int,
     overflow_text: Callable[[int], str],
+    slots: Sequence[int] | None = None,
 ) -> BodyLayout:
-    """Wrap `lines`, then show a window of at most `max_lines` rows, indicator included."""
+    """Wrap `lines`, then show a window of at most `max_lines` rows, indicator included.
+
+    `slots` are the columns each text row of the card holds, top to bottom (a notch narrows some
+    of them; 0 is a row that holds nothing). Rows are still wrapped at `columns`; each goes into
+    the next slot that holds it and a slot that cannot is left empty. `max_lines` is then the
+    number of slots. The indicator takes the last slots, wrapped to the narrowest of them."""
     rows = [
         Row(text, line.style, continued=index > 0)
         for line in lines
         for index, text in enumerate(wrap_chars(line.text, columns))
     ]
+    if slots is not None:
+        return _layout_slots(rows, list(slots), scroll, overflow_text)
     max_lines = max(1, max_lines)
     if len(rows) <= max_lines and scroll <= 0:
         return BodyLayout(tuple(rows), 0, 0, ())
@@ -61,3 +71,44 @@ def layout_body(
     hidden_below = len(rows) - start - len(shown)
     indicator = tuple(wrap_chars(overflow_text(hidden_below), columns)) if hidden_below else ()
     return BodyLayout(tuple(shown), start, hidden_below, indicator)
+
+
+def _place(rows: Sequence[Row], start: int, slots: Sequence[int]) -> list[int]:
+    """The slot of each row from `start` on, in order, until a row fits no later slot."""
+    positions: list[int] = []
+    index = 0
+    for row in rows[start:]:
+        found = next((j for j in range(index, len(slots)) if slots[j] >= len(row.text)), None)
+        if found is None:
+            break
+        positions.append(found)
+        index = found + 1
+    return positions
+
+
+def _layout_slots(
+    rows: list[Row], slots: list[int], scroll: int, overflow_text: Callable[[int], str]
+) -> BodyLayout:
+    total = len(slots)
+    positions = _place(rows, 0, slots)
+    if len(positions) == len(rows) and scroll <= 0:
+        return BodyLayout(tuple(rows), 0, 0, (), tuple(positions))
+    # The indicator takes the last `taken` slots, as many as its message wrapped to the narrowest
+    # of them needs, sized for the biggest count.
+    message = overflow_text(len(rows))
+    taken, indicator_width = total, 1
+    for count in range(1, total + 1):
+        width = min(slots[total - count :])
+        if width >= 1 and len(wrap_chars(message, width)) <= count:
+            taken, indicator_width = count, width
+            break
+    body = slots[: total - taken]
+    window = len(_place(rows, 0, body))
+    start = min(max(0, scroll), max(0, len(rows) - max(1, window)))
+    positions = _place(rows, start, body)
+    shown = rows[start : start + len(positions)]
+    hidden_below = len(rows) - start - len(shown)
+    indicator: tuple[str, ...] = ()
+    if hidden_below:
+        indicator = tuple(wrap_chars(overflow_text(hidden_below), indicator_width)[:taken])
+    return BodyLayout(tuple(shown), start, hidden_below, indicator, tuple(positions))

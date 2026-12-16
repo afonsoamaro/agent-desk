@@ -4,6 +4,10 @@ All notable changes to agent-desk are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Changed
+
+- A reserved corner is now a notch: frames keep their full size and draw around it, instead of giving up a whole band of rows or columns. Views see it as `ViewState.notch`; a view that draws in it is laid out beside it, as before.
+
 ## [1.0.0] - 2026-12-13
 
 First release. macOS on Apple silicon, Python 3.14. The Turing screen driver is experimental on macOS.

@@ -5,9 +5,12 @@ corner and a size in pixels, as seen at `rotation = 0` (landscape, 480x320). Tho
 change with `rotation`, because the spot belongs to the glass. At rotation `r` the spot is the
 rotation-0 box turned `r` degrees clockwise, the same way the mounting turns.
 
-The frame keeps its information out of the spot by dropping one whole band (the rows or the
-columns that hold it) and drawing the view in what is left, the content box. `MIN_CONTENT` is the
-smallest content box that still shows a request with its three key labels in every locale. Boxes
+The frame keeps its full size and every view draws around the spot as a notch (`views.notch`).
+A view that draws in it anyway falls back to dropping one whole band (the rows or the columns
+that hold it) and drawing in what is left, the content box. `MIN_CONTENT` is the smallest
+content box that still shows a request with its three key labels in every locale; config
+refuses an area that leaves less, which also guarantees that an element too wide to sit beside
+the notch always fits clear of its rows. Boxes
 use the convention of `core.displays.Box`: right and bottom are exclusive. Pure, no Pillow.
 """
 

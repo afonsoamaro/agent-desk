@@ -10,9 +10,12 @@ from typing import Literal
 
 from PIL import Image, ImageDraw, ImageFont
 
+from agent_desk.core.displays import Box
 from agent_desk.i18n import t
 from agent_desk.theme import Theme
 from agent_desk.views.fonts import font
+from agent_desk.views.notch import span, touches_top
+from agent_desk.views.notch_text import wrap_in_spans
 from agent_desk.views.quota import Quota, draw_compact
 from agent_desk.views.strip import Binding, draw_strip
 from agent_desk.views.text import columns_for, fit_text, sanitize, wrap_chars
@@ -34,6 +37,21 @@ def _centered(
     """Draw `lines` centered horizontally from `y`; return the y below the last one."""
     for text in lines:
         draw.text(((width - face.getlength(text)) / 2, y), text, font=face, fill=color)
+        y += line_height
+    return y
+
+
+def _centered_around(
+    draw: ImageDraw.ImageDraw,
+    lines: list[tuple[str, int, int]],
+    face: ImageFont.FreeTypeFont,
+    color: str,
+    y: float,
+    line_height: int,
+) -> float:
+    """Draw each line centered in its own x range from `y`; return the y below the last one."""
+    for text, left, right in lines:
+        draw.text(((left + right - face.getlength(text)) / 2, y), text, font=face, fill=color)
         y += line_height
     return y
 
@@ -61,14 +79,18 @@ def render_boot(size: tuple[int, int], theme: Theme, loc: str | None, version: s
 
 
 def render_setup_test(
-    size: tuple[int, int], theme: Theme, loc: str | None, orientation: OrientationKey
+    size: tuple[int, int],
+    theme: Theme,
+    loc: str | None,
+    orientation: OrientationKey,
+    notch: Box | None = None,
 ) -> Image.Image:
     """ "Is this the screen you want?": big type, an arrow to the top edge, the orientation name.
 
     The arrow is what tells the user whether the rotation is right, so it always points to the
-    top edge of the frame. The question takes the largest type that fits above the strip.
+    top edge of the frame. The question takes the largest type that fits above the strip. With a
+    `notch` (frame coordinates) every line is centered in the room it has beside it.
     """
-    width, _ = size
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     image = Image.new("RGB", size, palette.background)
     draw = ImageDraw.Draw(image)
@@ -82,21 +104,31 @@ def render_setup_test(
         ),
         "",
         "",
+        notch,
     )
+
+    def room(y: float, height: int) -> tuple[int, int]:
+        return span(size, notch, y, y + height, space.md, space.sm)
+
     y = float(space.sm)
-    y = _centered(
-        draw, [ARROW], font("bold", fonts.hero), palette.primary, width, y, fonts.hero + space.xs
-    )
+    arrow_face = font("bold", fonts.hero)
+    arrow_height = fonts.hero + space.xs
+    left, right = room(y, arrow_height)
+    y = _centered_around(draw, [(ARROW, left, right)], arrow_face, palette.primary, y, arrow_height)
     label = font("regular", fonts.body)
-    name = fit_text(t(f"system.orientation.{orientation}", loc), label, width - 2 * space.md)
-    y = _centered(draw, [name], label, palette.muted_foreground, width, y, fonts.body + space.md)
+    label_height = fonts.body + space.md
+    left, right = room(y, label_height)
+    name = fit_text(t(f"system.orientation.{orientation}", loc), label, right - left)
+    y = _centered_around(
+        draw, [(name, left, right)], label, palette.muted_foreground, y, label_height
+    )
     question = t("system.setup.test.question", loc)
     for pixels in (fonts.hero, fonts.title, fonts.body):
         face = font("bold", pixels)
-        rows = wrap_chars(question, columns_for(face, width - 2 * space.md))
+        rows = wrap_in_spans(question, face, y, pixels + space.xs, size, notch, space.md, space.sm)
         if y + len(rows) * (pixels + space.xs) <= strip_top - space.sm:
             break
-    _centered(draw, rows, face, palette.foreground, width, y, pixels + space.xs)
+    _centered_around(draw, rows, face, palette.foreground, y, pixels + space.xs)
     return image
 
 
@@ -143,42 +175,59 @@ def render_error(
     view_name: str,
     error_id: str,
     quota: Quota | None = None,
+    notch: Box | None = None,
 ) -> Image.Image:
     """A view failed and was disabled: its name, a short error id, and the knob to move on.
-    The user is looking at it mid-session, so it carries the quota indicator when given one."""
-    width, _ = size
+    The user is looking at it mid-session, so it carries the quota indicator when given one.
+    With a `notch` (frame coordinates) every row keeps to the room it has beside it, and the
+    heading starts below a top notch when it would be left with too little."""
     palette, material, fonts = theme.palette, theme.material, theme.font_sizes
     space = material.spacing
     image = Image.new("RGB", size, palette.background)
     draw = ImageDraw.Draw(image)
     strip_top = draw_strip(
-        draw, theme, size, (), f"{KNOB_HINT} {t('approval.knob.next', loc)}", KNOB_HINT
+        draw, theme, size, (), f"{KNOB_HINT} {t('approval.knob.next', loc)}", KNOB_HINT, notch
     )
     if quota is not None:
-        strip_top = draw_compact(draw, theme, size, strip_top, quota, loc)
-    inner = width - 2 * space.md
+        strip_top = draw_compact(draw, theme, size, strip_top, quota, loc, None, notch)
     heading, body, small = (
         font("bold", fonts.title),
         font("regular", fonts.body),
         font("regular", fonts.small),
     )
+
+    def room(y: float, height: int) -> tuple[int, int]:
+        return span(size, notch, y, y + height, space.md, space.sm)
+
     y = float(space.md)
-    name = fit_text(sanitize(view_name, heading), heading, inner)
-    draw.text((space.md, y), name, font=heading, fill=palette.destructive)
+    left, right = room(y, fonts.title)
+    if touches_top(notch) and (right - left) < 8 * heading.getlength("M"):
+        y = float(notch[3] + space.sm) if notch is not None else y  # below the notch
+        left, right = room(y, fonts.title)
+    name = fit_text(sanitize(view_name, heading), heading, right - left)
+    draw.text((left, y), name, font=heading, fill=palette.destructive)
     y += fonts.title + space.sm
-    for row in wrap_chars(t("system.error.title", loc), columns_for(body, inner)):
-        draw.text((space.md, y), row, font=body, fill=palette.foreground)
+    for row, left, _ in wrap_in_spans(
+        t("system.error.title", loc),
+        body,
+        y,
+        fonts.body + space.xs,
+        size,
+        notch,
+        space.md,
+        space.sm,
+    ):
+        draw.text((left, y), row, font=body, fill=palette.foreground)
         y += fonts.body + space.xs
     y += space.sm
+    bottom = min(strip_top - space.sm, y + fonts.small + 2 * space.sm)
+    left, right = room(y, round(bottom - y) + 1)
     text = fit_text(
-        t("system.error.id", loc, id=sanitize(error_id, small)), small, inner - 2 * space.sm
+        t("system.error.id", loc, id=sanitize(error_id, small)),
+        small,
+        right - left - 2 * space.sm,
     )
-    panel = (
-        space.md,
-        y,
-        width - space.md - 1,
-        min(strip_top - space.sm, y + fonts.small + 2 * space.sm),
-    )
+    panel = (left, y, right - 1, bottom)  # Pillow rectangles include x1: stop one pixel short
     draw.rounded_rectangle(panel, radius=material.radius, fill=palette.muted)
     draw.text((panel[0] + space.sm, y + space.sm), text, font=small, fill=palette.muted_foreground)
     return image
