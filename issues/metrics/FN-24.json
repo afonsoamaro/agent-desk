@@ -36,5 +36,5 @@
   "interactions": {
     "user_messages": 12
   },
-  "notes": "Round 1 scored 96 with no veto; the output critic found two medium issues (the session name collapsing to an ellipsis beside a top notch at rotation 270, and the overflow hint flush against or wrapped beside the notch). The owner chose a second round, which fixed both; round 2 scored 94 with only low findings. Without a reserved area, all 144 preview frames are byte-identical to main (golden.sh, both verifiers reran it). The manual check on the Turing screen is pending the owner, after the merge."
+  "notes": "Round 1 scored 96 with no veto; the output critic found two medium issues (the session name collapsing to an ellipsis beside a top notch at rotation 270, and the overflow hint flush against or wrapped beside the notch). The owner chose a second round, which fixed both; round 2 scored 94 with only low findings. Without a reserved area, all 144 preview frames are byte-identical to main (golden.sh, both verifiers reran it). The owner checked the Turing screen on 2026-12-16 with the area set to 50x50, which moves only the footer rows: nothing over the blemish, no empty band."
 }
