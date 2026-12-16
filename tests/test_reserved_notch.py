@@ -272,3 +272,27 @@ def test_a_view_that_leaves_the_notch_empty_keeps_the_full_frame(tmp_path: Path)
 
     image = asyncio.run(body())
     assert image.getpixel((10, 10)) == (255, 255, 255)  # drawn at the full size, not moved
+
+
+# --- round 2: the header keeps the session name, the indicator follows the rows ------------
+
+
+def test_a_header_too_narrow_beside_a_top_notch_moves_below_it() -> None:
+    """At 270 the owner's area leaves about 200 px beside it: the counter, a readable part of
+    the session name and the age do not fit, so the header starts below the notch."""
+    size = frame_size(270)
+    box = frame_box(OWNER, 270, size)
+    image = render_frame(mock_models("pt-BR")["long"], size, THEME, "pt-BR", None, notch=box).image
+    assert _only(image, (0, 0, size[0], box[3]), BACKGROUND)
+    assert not _only(image, (0, box[3], size[0], box[3] + 30), BACKGROUND)
+
+
+@pytest.mark.parametrize("reserved", [OWNER, MEASURED], ids=["owner", "measured"])
+def test_the_overflow_indicator_is_one_line_right_after_the_rows(reserved: Reserved) -> None:
+    size = frame_size(0)
+    box = frame_box(reserved, 0, size)
+    model = mock_models("pt-BR")["long"]
+    assert model is not None
+    frame = render_frame(model, size, THEME, "pt-BR", Quota(25, 68), notch=box)
+    assert frame.hidden_below > 0
+    assert _only(frame.image, box, BACKGROUND)

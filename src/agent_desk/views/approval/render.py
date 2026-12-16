@@ -28,6 +28,7 @@ Segment = tuple[str, str]  # (text, color)
 
 GUTTER_COLUMNS = 2
 CONTINUATION = "↪"
+SESSION_MIN = 8  # glyphs of the session name a header beside a notch must still show
 BOLD_STYLES = frozenset({"tool", "heading"})
 
 
@@ -106,8 +107,8 @@ def _draw_header(
 ) -> int:
     """Draw the header and its divider; return the y where the content starts.
 
-    Beside a top `notch` the header takes the width the notch leaves; when its counter and age do
-    not fit there, the header starts below the notch."""
+    Beside a top `notch` the header takes the width the notch leaves; when its counter, age and a
+    readable part of the session name do not fit there, the header starts below the notch."""
     orientation = orientation_of(size)
     palette, space, fonts = theme.palette, theme.material.spacing, theme.font_sizes
     bold, regular = font("bold", fonts.small), font("regular", fonts.small)
@@ -117,7 +118,10 @@ def _draw_header(
     y = space.sm
     if notch is not None and touches_top(notch):
         beside = span(size, notch, y, y + row, space.md, space.sm)
-        if beside[1] - beside[0] < bold.getlength(counter) + regular.getlength(age) + space.md:
+        # the session name must keep a readable part (`SESSION_MIN` glyphs) beside the notch
+        session_min = min(bold.getlength(model.session_label), SESSION_MIN * bold.getlength("M"))
+        need = bold.getlength(counter) + space.md + session_min + space.sm
+        if beside[1] - beside[0] < need + regular.getlength(age):
             y = notch[3] + space.sm
     left, right = span(size, notch, y, y + row, space.md, space.sm)
     age_x = right - regular.getlength(age)
@@ -334,7 +338,7 @@ def _draw(
         elif item.style == "prompt":
             draw.text((x, y), "$", font=font("bold", fonts.small), fill=palette.primary)
         draw.text((x + gutter, y), item.text, font=face, fill=colors[item.style])
-    first = rows_fit - len(shown.indicator) if shown.positions else len(shown.visible)
+    first = shown.indicator_at if shown.indicator_at is not None else len(shown.visible)
     for index, text in enumerate(shown.indicator):
         place = first + index
         draw.text((slot_left[place], top + place * row), text, font=regular, fill=palette.warning)
