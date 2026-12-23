@@ -40,7 +40,7 @@ dev = [
     "pytest==9.2.0",
     "jsonschema==4.26.0",
     "types-jsonschema==4.26.0.20261006",
-    "babel==2.18.0",
+    "babel==2.19.0",
     "types-pyserial==3.5.0.20261204",
 ]
 
