@@ -20,6 +20,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | PP-03 | Prototype: system frames | done | PP-01 |
 | PP-04 | Prototype: virtual display page | done | PP-01 |
 | PP-05 | Prototype: quota indicator on every frame | done | PP-01, PP-02, PP-03, PP-04 |
+| PP-06 | Prototype: 3D-printed desk enclosure for the screen and the pad | todo | — |
 
 ## Functional Issues
 
