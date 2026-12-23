@@ -17,7 +17,8 @@ from agent_desk.views.numbers import (
 
 BABEL = {"en": "en", "pt-BR": "pt_BR", "es": "es"}
 COUNTS = [0, 1, 999, 1_000, 1_234, 12_000, 12_345, 99_999, 999_999, 1_000_000, 4_200_000]
-COMPACT = [1_000_000, 1_049_999, 1_050_000, 4_200_000, 12_345_678, 999_949_999, 1_234_567_890]
+COMPACT = [1_000_000, 1_049_999, 1_050_000, 4_200_000, 12_345_678, 999_949_999]
+COMPACT += [999_950_000, 1_234_567_890]  # the first carries to the next unit
 MONEY = [0.0, 0.5, 12.34, 38.2, 999.99, 1234.5, 1_000_000.0]
 TIMES = [datetime.time(0, 5), datetime.time(9, 5), datetime.time(12, 0), datetime.time(14, 32)]
 
@@ -103,18 +104,6 @@ def test_every_character_has_a_glyph_in_the_display_font() -> None:
     samples += [format_money(1234.5, loc) for loc in LOCALES]
     samples += [format_time(datetime.time(14, 32), loc) for loc in LOCALES]
     assert all(has_glyph(face, ch) for text in samples for ch in text)
-
-
-@pytest.mark.parametrize(
-    ("loc", "ours"), [("en", "1B"), ("pt-BR", f"1{NBSP}bi"), ("es", f"1000{NBSP}M")]
-)
-def test_a_value_that_rounds_up_a_unit_differs_from_cldr_on_purpose(loc: str, ours: str) -> None:
-    """CLDR prints `1000M` for 999.95 M; here it carries to `1B`. Spanish has no billion unit."""
-    cldr = format_compact_decimal(
-        999_950_000, format_type="short", fraction_digits=1, locale=BABEL[loc]
-    )
-    assert cldr.replace(NBSP, "") == "1000" + ("M" if loc != "pt-BR" else "mi")
-    assert format_compact(999_950_000, loc) == ours
 
 
 @pytest.mark.parametrize("loc", LOCALES)
