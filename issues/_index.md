@@ -20,7 +20,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | PP-03 | Prototype: system frames | done | PP-01 |
 | PP-04 | Prototype: virtual display page | done | PP-01 |
 | PP-05 | Prototype: quota indicator on every frame | done | PP-01, PP-02, PP-03, PP-04 |
-| PP-06 | Prototype: 3D-printed desk enclosure for the screen and the pad | todo | — |
+| PP-06 | Prototype: 3D-printed desk enclosure for the screen and the pad | done | — |
 
 ## Functional Issues
 
@@ -49,6 +49,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-22 | Reserved area: keep information off a damaged part of the screen | done | FN-06, FN-10, FN-14 |
 | FN-23 | Timing tests that fail or hang on a loaded machine | done | FN-19 |
 | FN-24 | Reserved area as a notch: give up only the corner, not a whole band | done | FN-22 |
+| FN-25 | Printable file for the desk enclosure (waits for measurements) | todo | PP-06 |
 | FN-99 | Finishing and opening the repository (security) | done | all |
 
 ## First usable milestone
