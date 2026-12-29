@@ -1,0 +1,30 @@
+partdown 3
+part "Pad" {
+  material "Pad" (density: 1200 kg/m3)
+  color "#a9aaa6"
+  bought
+  designation "Pad do dono, 3 teclas e botão"
+  param w = 99 mm "Largura (medido)"
+  param d = 35 mm "Frente a fundo (medido)"
+  param h = 13 mm "Espessura (medido)"
+  param keys_h = 12 mm in 8..18 mm "Teclas acima do corpo (estimado, não afeta a caixa)"
+  param knob_h = 15.5 mm in 10..24 mm "Botão acima do corpo (medido: 28,5 mm no total)"
+  param knob_d = 18 mm in 14..30 mm "Diâmetro do botão (medido)"
+  param port_x = 25 mm in -40..40 mm "Porta USB à direita do centro (medido)"
+
+  sketch plan on xy { outline = rect(w, d, center: [0, -d / 2], corner: 6 mm) }
+  case = extrude(plan, h)
+  case_soft = fillet(edges(case.top, case.sides), 1 mm)
+  screws = hole(case.top, at: [[-w / 2 + 4.5 mm, -4.5 mm], [-w / 2 + 4.5 mm, -d + 4.5 mm], [w / 2 - 4.5 mm, -d + 4.5 mm]], d: 3 mm, depth: 0.6 mm)
+  // Openings that the keys sink into
+  sketch wells_plan on case.top { wells = repeat(rect(14 mm, 14 mm), at: [[-33 mm, -d / 2], [-11 mm, -d / 2], [11 mm, -d / 2]]) }
+  wells = cut(wells_plan, depth: 5 mm)
+  sketch port_plan on case.back { port = slot(from: [-port_x - 3 mm, h / 2], to: [-port_x + 3 mm, h / 2], width: 3.2 mm) }
+  port = cut(port_plan, depth: 6 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame key_a = place(origin: [-33 mm, -d / 2, h], z: [0, 0, 1], x: [1, 0, 0])
+  frame key_b = place(origin: [-11 mm, -d / 2, h], z: [0, 0, 1], x: [1, 0, 0])
+  frame key_c = place(origin: [11 mm, -d / 2, h], z: [0, 0, 1], x: [1, 0, 0])
+  frame knob_seat = place(origin: [35 mm, -d / 2, h], z: [0, 0, 1], x: [1, 0, 0])
+  frame plug_seat = place(origin: [port_x, 0, h / 2], z: [0, 1, 0], x: [1, 0, 0])
+}

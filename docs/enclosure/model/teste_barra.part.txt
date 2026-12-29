@@ -1,0 +1,11 @@
+partdown 3
+part "Teste: clique da frente, barra" {
+  material "PETG"
+  color "#b3a58a"
+  made by print(walls: 3, infill: 20)
+  use base = part("base.part")
+  right = import("teste_ponta.part", origin: [22 mm, 0, 0])
+  left = mirror(right, across: yz)
+  frame print_bed = place(origin: [0, 3 mm, 0.1 mm], z: [0, 0, -1], x: [1, 0, 0])
+  frame seat = place(origin: [0, -base.front_y, -base.floor_t], z: [0, 0, 1], x: [1, 0, 0])
+}

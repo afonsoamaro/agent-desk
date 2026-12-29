@@ -1,0 +1,76 @@
+partdown 3
+part "Tampa traseira" {
+  material "PETG"
+  color "#e2d8c1"
+  made by print(walls: 3, infill: 20)
+  or made by print(walls: 3, infill: 20), material "PLA"
+  use base = part("base.part")
+  param fit = 0.25 mm in 0.15..0.5 mm "Folga para deslizar, por lado (estimado)"
+  param lip = 2 mm in 0..3 mm "Moldura sobre a borda de cima da tela"
+  param panel_t = 3 mm in 2.4..4 mm "Espessura da tampa"
+
+  // Drawn in the body's own axes, so it always ends flush with it
+  let at_sd = formula(s, d, is: [base.chin_y + s * cos(base.lean) + d * sin(base.lean), base.knee_z + s * sin(base.lean) - d * cos(base.lean)])
+  let low = base.s0 + base.lcd_h
+  let tz = base.top_z
+  let by = base.back_y
+  let half = base.room_w - fit
+
+  // Roof and back in one bent panel
+  sketch panel_side on yz {
+    panel = polygon([[base.roof_y, tz - panel_t], [base.roof_y, tz + 3 mm], [by + 3 mm, tz + 3 mm], [by + 3 mm, base.sill + 0.2 mm], [by - panel_t, base.sill + 0.2 mm], [by - panel_t, 33.6 mm], [by - 14 mm - panel_t, tz - panel_t]], corner: [0, 0, 0, 0, 0, 11 mm, 7 mm])
+  }
+  panel = extrude(panel_side, 2 * half, both: true)
+
+  // Top of the screen's bezel, with the same bevel as the other three sides
+  let w0 = base.lcd_w / 2 - base.side_lip - fit
+  sketch brow_plan on place(origin: [0, at_sd(low - lip, 0 mm)[0], at_sd(low - lip, 0 mm)[1]], z: [0, cos(base.lean), sin(base.lean)], x: [1, 0, 0]) {
+    brow = polygon([[-w0 - base.bevel, 0], [w0 + base.bevel, 0], [w0, base.bevel], [w0, base.skin_t], [-w0, base.skin_t], [-w0, base.bevel]])
+  }
+  brow = extrude(brow_plan, 30 mm)
+  sketch brow_bevel_side on yz { wedge = polygon([at_sd(low - lip - 1 mm, base.bevel + 1 mm), at_sd(low - lip - 1 mm, -1 mm), at_sd(low - lip + base.bevel + 1 mm, -1 mm)]) }
+  brow_bevel = cut(brow_bevel_side, depth: 120 mm, both: true)
+
+  // Block above the screen: ties the bezel to the roof
+  sketch tongue_side on yz { tongue_area = polygon([at_sd(low + 0.3 mm, base.skin_t - 1 mm), at_sd(low + 25 mm, base.skin_t - 1 mm), at_sd(low + 25 mm, base.skin_t + base.slot_t - fit), at_sd(low + 0.3 mm, base.skin_t + base.slot_t - fit)]) }
+  tongue = extrude(tongue_side, base.lcd_w - 2 * base.side_lip - 2 * fit, both: true)
+
+  // Side fins: stiffen the panel and carry the rails
+  sketch fin_side on yz { fin = polygon([[70 mm, tz - 1 mm], [70 mm, tz - 45 mm], [78 mm, tz - 45 mm], [by - 5 mm, tz - 45 mm], [by - 14 mm, tz - 1 mm]]) }
+  fin_right = extrude(fin_side, 3 mm, from: half - 3 mm)
+  fin_left = extrude(fin_side, 3 mm, from: -half)
+  sketch rail_plan on xy(tz - 45 mm) { rails = repeat(rect(3.4 mm, 8 mm), at: [[half - 0.2 mm, 74 mm], [-half + 0.2 mm, 74 mm]]) }
+  rails = extrude(rail_plan, 44.6 mm)
+
+  // Springy catches under the rails: they click into the body, so the box can be lifted by the cover
+  param catch_h = 1.1 mm in 0.8..1.4 mm "Clique: altura do dente"
+  param catch_t = 2 mm in 2..2.6 mm "Clique: espessura da lingueta"
+  let cz = base.catch_z
+  sketch catch_plan on xz(-77.75 mm) {
+    catch = polygon([[half, tz - 44 mm], [half, cz + catch_h], [half + catch_h, cz], [half + catch_h, cz - 0.4 mm], [half, cz - 2.6 mm], [half, cz - 3 mm], [half - catch_t, cz - 3 mm], [half - catch_t - 0.6 mm, tz - 44 mm]])
+    catches = catch + mirror(catch, across: y)
+  }
+  catches = extrude(catch_plan, 7.5 mm)
+
+  // Tabs that drop behind the low sill and keep the foot of the cover in place
+  sketch tab_side on yz { tab = polygon([[by - 6.5 mm, base.floor_t + 1 mm], [by - 3.3 mm, base.floor_t + 1 mm], [by - 3.3 mm, base.sill + 0.2 mm], [by - 1 mm, base.sill + 0.2 mm], [by - 1 mm, base.sill + 10 mm], [by - 3.5 mm, base.sill + 10 mm]]) }
+  tab_right = extrude(tab_side, 20 mm, from: 24 mm)
+  tab_left = extrude(tab_side, 20 mm, from: -44 mm)
+
+  // Trim to the body's silhouette
+  sketch silhouette on yz {
+    outline = polygon([[base.front_y, -10 mm], [by, -10 mm], [by, 34 mm], [by - 14 mm, tz], [base.top_y, tz], [base.chin_y, base.knee_z], [base.front_y, base.knee_z]], corner: [0, 0, 14 mm, 10 mm, 6 mm, 6 mm, 4 mm])
+  }
+  flush = cut(silhouette, outside: true)
+
+  // Upright vents: they print with no bridges when the cover stands on its roof
+  sketch vent_plan on xz(-78 mm) { vents = repeat(slot(from: [0, 44 mm], to: [0, 82 mm], width: 2.8 mm), at: [[-36 mm, 0], [-30 mm, 0], [-24 mm, 0], [-18 mm, 0], [-12 mm, 0], [-6 mm, 0], [0 mm, 0], [6 mm, 0], [12 mm, 0], [18 mm, 0], [24 mm, 0], [30 mm, 0], [36 mm, 0]]) }
+  vents = cut(vent_plan, depth: 40 mm)
+  // Mouth for the cables, and a place to pull the cover up
+  sketch mouth_plan on xz(-by + 10 mm) { mouth = rect(30 mm, 24 mm, center: [0, base.sill], corner: 5 mm) }
+  mouth = cut(mouth_plan, depth: 30 mm)
+
+  // why: standing on its roof, the vents and the catches print without supports
+  frame print_bed = place(origin: [0, 70 mm, tz], z: [0, 0, 1], x: [1, 0, 0])
+  frame seat = place(origin: [0, 70 mm, tz], z: [0, 0, 1], x: [1, 0, 0])
+}

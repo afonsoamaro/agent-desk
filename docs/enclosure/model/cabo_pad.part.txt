@@ -1,0 +1,14 @@
+partdown 3
+part "Cabo do pad" {
+  material "PVC" (density: 1300 kg/m3)
+  color "#3a3b3f"
+  bought
+  designation ""
+  use base = part("base.part")
+  param d = 3.5 mm in 3..6 mm "Diâmetro (medido)"
+  param plug_len = 20 mm in 18..40 mm "Plugue: comprimento (medido)"
+  let z0 = base.floor_t + base.pad_h / 2
+  let low = base.floor_t + d / 2 + 1.3 mm
+  route = tube(along: [[base.pad_port_x, plug_len, z0], [base.pad_port_x, plug_len + 8 mm, z0], [8 mm, base.back_y - 18 mm, low], [8 mm, base.back_y + 15 mm, low], [14 mm, base.back_y + 50 mm, d / 2]], d: d, bend: 6 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

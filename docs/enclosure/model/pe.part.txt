@@ -1,0 +1,11 @@
+partdown 3
+part "Pé de borracha" {
+  material "Rubber" (density: 1100 kg/m3)
+  color "#55565a"
+  bought
+  designation "Pé adesivo de silicone, 10 mm x 3 mm"
+  sketch plan on xy { disc = circle(d: 10 mm) }
+  foot = extrude(plan, 3 mm)
+  soft = fillet(edges(foot.top), 0.8 mm)
+  frame seat = place(foot.bottom, at: [0, 0])
+}

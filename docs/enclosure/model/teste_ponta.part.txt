@@ -1,0 +1,8 @@
+partdown 3
+part "Recorte: ponta da barra" {
+  material "PETG"
+  color "#b3a58a"
+  made by print(walls: 3, infill: 20)
+  whole = import("frente.part")
+  inner = cut(below: yz(21.9 mm))
+}

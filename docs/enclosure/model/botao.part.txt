@@ -1,0 +1,19 @@
+partdown 3
+part "Botão giratório" {
+  material "6061-T6"
+  color "#2f3033"
+  bought
+  designation ""
+  param h = 15.5 mm in 10..24 mm "Altura acima do corpo (medido)"
+  param d = 18 mm in 14..30 mm "Diâmetro (medido)"
+  sketch post on xy { post = circle(d: 7 mm) }
+  shaft = extrude(post, 5 mm)
+  sketch disc on xy(3 mm) { disc = circle(d: d) - spin(circle(d: 1.2 mm, center: [d / 2, 0]), count: 24) }
+  knob = extrude(disc, h - 3 mm)
+  rim = chamfer(edges(knob.end), 0.8 mm)
+  sketch line on knob.end { line = rect(0.8 mm, 4 mm, center: [0, d / 2 - 4 mm]) }
+  pointer = cut(line, depth: 0.4 mm)
+  color knob.end "#5b5d61"
+  color pointer.floor "#f4f4f2"
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

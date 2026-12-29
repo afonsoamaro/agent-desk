@@ -1,0 +1,19 @@
+partdown 3
+part "Teste: clique da tampa, corpo" {
+  material "PETG"
+  color "#e2d8c1"
+  made by print(walls: 3, infill: 20)
+  use base = part("base.part")
+  let shift = 35 mm
+  let z0 = base.catch_z - 8 mm
+  // The real side wall, moved closer to its mirror image so the test prints fast
+  wall_right = import("teste_lado.part", origin: [shift, 0, 0])
+  wall_left = mirror(wall_right, across: yz)
+  sketch floor_plan on xy(z0 - 3 mm) { floor = rect(2 * (base.half_w - shift), 25 mm, center: [0, 80.5 mm]) }
+  floor = extrude(floor_plan, 3.1 mm)
+  // Back web: holds the walls as stiffly as the whole box does
+  sketch web_plan on xy(z0 - 3 mm) { web = rect(2 * (base.half_w - shift), 3.2 mm, center: [0, 91.4 mm]) }
+  web = extrude(web_plan, 44 mm)
+  frame print_bed = place(origin: [0, 80 mm, z0 - 3 mm], z: [0, 0, -1], x: [1, 0, 0])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

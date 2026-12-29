@@ -1,0 +1,13 @@
+partdown 3
+part "Recorte: lateral do corpo" {
+  material "PETG"
+  color "#e2d8c1"
+  made by print(walls: 3, infill: 20)
+  use base = part("base.part")
+  whole = import(base)
+  inner = cut(below: yz(45 mm))
+  low = cut(below: xy(base.catch_z - 8 mm))
+  high = cut(above: xy(base.catch_z + 33 mm))
+  near_side = cut(above: xz(-68 mm))
+  far_side = cut(below: xz(-90 mm))
+}

@@ -1,0 +1,19 @@
+partdown 3
+part "Teste: gabarito da tela, do pad e do plugue" {
+  material "PETG"
+  color "#e2d8c1"
+  made by print(walls: 3, infill: 20)
+  use base = part("base.part")
+  let screen_w = base.lcd_w + 2 * base.play
+  let pad_gap = base.pad_w + 2 * base.play
+  sketch plan on xy {
+    plate = rect(pad_gap + 10 mm, 44 mm, center: [0, 22 mm], corner: 3 mm)
+    screen = rect(screen_w, base.slot_t, center: [0, 8.4 mm])
+    plug = rect(base.plug_w + 2 mm, base.gate_h, center: [base.pad_port_x, 23 mm])
+    pad = rect(pad_gap, 14 mm, center: [0, 41 mm])
+    outline = plate - screen - plug - pad
+  }
+  gauge = extrude(plan, 4 mm)
+  frame print_bed = place(gauge.bottom, at: [0, 0])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
