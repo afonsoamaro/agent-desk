@@ -1,0 +1,14 @@
+partdown 3
+part "Tecla" {
+  material "ABS"
+  color "#26272a"
+  bought
+  designation ""
+  param h = 12 mm in 8..18 mm "Altura acima do corpo (estimado)"
+  sketch stem on xy { stem = rect(13 mm, 13 mm) }
+  switch = extrude(stem, 4 mm)
+  sketch low on xy(3 mm) { outline = rect(18 mm, 18 mm, corner: 1.5 mm) }
+  sketch high on xy(h) { outline = rect(13 mm, 14 mm, center: [0, 1 mm], corner: 2 mm) }
+  cap = loft([low, high])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

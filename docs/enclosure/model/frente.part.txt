@@ -1,0 +1,42 @@
+partdown 3
+part "Frente do pad" {
+  material "PETG"
+  color "#b3a58a"
+  made by print(walls: 3, infill: 20)
+  or made by print(walls: 3, infill: 20), material "PLA"
+  use base = part("base.part")
+  param fit = 0.25 mm in 0.15..0.5 mm "Folga para deslizar, por lado (estimado)"
+
+  let half = base.pad_w / 2 + base.play
+  // Bar that closes the bay once the pad is in
+  sketch bar_side on yz { bar = polygon([[0, 0.1 mm], [6.6 mm, 0.1 mm], [6.6 mm, base.pad_h], [0, base.pad_h]], corner: [0, 0, 0, 4 mm]) }
+  bar = extrude(bar_side, 2 * half - 2 * fit, both: true)
+  // Tongues that drop into the grooves of the body
+  sketch tongue_plan on xy(0.1 mm) { tongues = rect(2 * half + 4 mm - 2 * fit, 3.25 mm, center: [0, 4.425 mm]) }
+  tongues = extrude(tongue_plan, base.pad_h - 0.4 mm)
+  // Room for a leaf spring in each end, under a 45 degree roof so it prints without supports
+  let end_x = half + 2 mm - fit
+  let root_x = 27 mm
+  sketch pocket_side on yz(end_x + 1 mm) { pocket = polygon([[2 mm, -1 mm], [2 mm, 6.4 mm], [8 mm, 12.4 mm], [8 mm, -1 mm]]) }
+  pocket = cut(pocket_side, depth: end_x + 1 mm - root_x)
+  pocket_left = mirror(pocket, across: yz)
+  sketch slope_plan on xz(1 mm) {
+    slope = polygon([[half - fit, 6.9 mm], [half + 3 mm, 9.9 mm + fit], [half + 3 mm, 6.9 mm]])
+    slopes = slope + mirror(slope, across: y)
+  }
+  slopes = cut(slope_plan, depth: 10 mm)
+  // Leaf springs whose teeth click into the grooves of the body
+  // why: at 1.4 mm the trim jams on a printer that prints tight
+  param catch_h = 1.25 mm in 0.8..1.4 mm "Clique: altura do dente"
+  sketch leaf_side on yz { leaf = rect(2 mm, 6.3 mm, center: [5.05 mm, 3.25 mm]) }
+  leaf_right = extrude(leaf_side, end_x - root_x + 1 mm, from: root_x - 1 mm)
+  leaf_left = extrude(leaf_side, end_x - root_x + 1 mm, from: -end_x)
+  sketch tooth_side on yz { tooth = polygon([[5.85 mm, 3.2 mm + catch_h], [6.05 mm + catch_h, 3 mm], [5.85 mm, 2.8 mm - catch_h]]) }
+  tooth_right = extrude(tooth_side, 4 mm, from: end_x - 4 mm)
+  tooth_left = extrude(tooth_side, 4 mm, from: -end_x)
+  // Three lines: the look of the time, and grip to pull it up
+  sketch lines_plan on xz { lines = repeat(slot(from: [-24 mm, 0], to: [24 mm, 0], width: 1.4 mm), at: [[0, 2.9 mm], [0, 6.5 mm], [0, 10.1 mm]]) }
+  lines = cut(lines_plan, depth: 1.2 mm)
+  frame print_bed = place(origin: [0, 3 mm, 0.1 mm], z: [0, 0, -1], x: [1, 0, 0])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

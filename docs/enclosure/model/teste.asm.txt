@@ -1,0 +1,15 @@
+partdown 3
+assembly "Peças de teste dos encaixes" {
+  use corpo = part("teste_corpo.part")
+  use tampa = part("teste_tampa.part")
+  use bandeja = part("teste_bandeja.part")
+  use barra = part("teste_barra.part")
+  use gabarito = part("teste_gabarito.part")
+  frame origem = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame ao_lado = place(origin: [0, -120 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint corpo_fixo = fixed(origem, corpo.seat, same_way: true)
+  joint tampa_sobe = prismatic(corpo.seat, tampa.seat, same_way: true, limit: 0..45 mm)
+  joint bandeja_fixa = fixed(origem, bandeja.seat, same_way: true)
+  joint barra_sobe = prismatic(bandeja.seat, barra.seat, same_way: true, limit: 0..20 mm)
+  joint gabarito_fixo = fixed(ao_lado, gabarito.seat, same_way: true)
+}

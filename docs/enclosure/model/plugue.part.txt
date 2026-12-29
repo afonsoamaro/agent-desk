@@ -1,0 +1,18 @@
+partdown 3
+part "Plugue USB-C" {
+  material "ABS"
+  color "#3a3b3f"
+  bought
+  designation "Cabo USB-A para USB-C"
+  param w = 12 mm in 8..14 mm "Largura (medido)"
+  param t = 7 mm in 5..9 mm "Espessura (medido)"
+  param len = 20 mm in 18..40 mm "Comprimento até o cabo dobrar (medido)"
+  sketch shell_plan on xy(0.3 mm) { outline = rect(w, t, corner: 2.4 mm) }
+  grip = extrude(shell_plan, len - 9.3 mm)
+  sketch boot_low on xy(len - 9.5 mm) { outline = circle(d: 6 mm) }
+  sketch boot_high on xy(len) { outline = circle(d: 5 mm) }
+  boot = loft([boot_low, boot_high])
+  sketch tip_plan on xy(0.5 mm) { tip = slot(from: [-2.8 mm, 0], to: [2.8 mm, 0], width: 2.5 mm) }
+  tip = extrude(tip_plan, 6 mm, down: true)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

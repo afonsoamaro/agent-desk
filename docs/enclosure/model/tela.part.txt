@@ -1,0 +1,35 @@
+partdown 3
+part "Tela" {
+  material "Tela" (density: 1500 kg/m3)
+  color "#1f2023"
+  bought
+  designation "Tela USB Turing 3,5 polegadas"
+  param w = 87 mm "Largura (medido)"
+  param h = 56 mm "Altura (medido)"
+  param t = 8 mm "Espessura (medido)"
+  param lit_w = 76 mm in 70..78 mm "Área acesa: largura (medido)"
+  param lit_h = 50 mm in 46..52 mm "Área acesa: altura (medido)"
+  param narrow = 3 mm in 2..8 mm "Borda lateral estreita (medido)"
+  param port_x = 0 mm in -20..20 mm "Porta USB à direita do centro (medido)"
+
+  // Upright in its own axes: the glass faces -Y and the port is at the bottom
+  sketch plan on xz { outline = rect(w, h, center: [0, h / 2], corner: 1.5 mm) }
+  case = extrude(plan, t, down: true)
+  let lit_x = w / 2 - narrow - lit_w / 2
+  sketch lit_plan on case.front { lit = rect(lit_w, lit_h, center: [lit_x, h / 2]) }
+  lit = cut(lit_plan, depth: 0.3 mm)
+  color lit.floor "#1c2a6b"
+  let left_x = lit_x - lit_w / 2 + 3 mm
+  sketch words on xz(-0.3 mm) {
+    title = text("Bash", height: 3.4 mm, font: bold, at: [left_x, h - 10 mm])
+    line_a = rect(52 mm, 2 mm, center: [left_x + 26 mm, h - 18 mm])
+    line_b = rect(38 mm, 2 mm, center: [left_x + 19 mm, h - 23 mm])
+    keys = text("1 SIM   2 NÃO   3 -", height: 2.8 mm, font: bold, at: [left_x, 8 mm])
+  }
+  lettering = extrude(words, 0.2 mm)
+  color lettering.end "#8fe3e0"
+  sketch port_plan on case.bottom { port = slot(from: [port_x - 3 mm, -t / 2], to: [port_x + 3 mm, -t / 2], width: 3.2 mm) }
+  port = cut(port_plan, depth: 6 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame plug_seat = place(origin: [port_x, t / 2, 0], z: [0, 0, -1], x: [1, 0, 0])
+}

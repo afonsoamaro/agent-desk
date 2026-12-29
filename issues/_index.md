@@ -49,7 +49,7 @@ Execution order: FN-00 → FN-00b → FN-01 → FN-02 (riskiest: macOS input) �
 | FN-22 | Reserved area: keep information off a damaged part of the screen | done | FN-06, FN-10, FN-14 |
 | FN-23 | Timing tests that fail or hang on a loaded machine | done | FN-19 |
 | FN-24 | Reserved area as a notch: give up only the corner, not a whole band | done | FN-22 |
-| FN-25 | Printable file for the desk enclosure (waits for measurements) | todo | PP-06 |
+| FN-25 | Printable file for the desk enclosure (waits for the owner to print the test pieces) | todo | PP-06 |
 | FN-99 | Finishing and opening the repository (security) | done | all |
 
 ## First usable milestone

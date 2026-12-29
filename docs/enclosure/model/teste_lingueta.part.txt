@@ -1,0 +1,11 @@
+partdown 3
+part "Recorte: lingueta da tampa" {
+  material "PETG"
+  color "#e2d8c1"
+  made by print(walls: 3, infill: 20)
+  use base = part("base.part")
+  whole = import("tampa.part")
+  inner = cut(below: yz(45 mm))
+  high = cut(above: xy(base.catch_z + 43 mm))
+  far_side = cut(below: xz(-84 mm))
+}

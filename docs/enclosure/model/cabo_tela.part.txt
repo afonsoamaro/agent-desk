@@ -1,0 +1,17 @@
+partdown 3
+part "Cabo da tela" {
+  material "PVC" (density: 1300 kg/m3)
+  color "#3a3b3f"
+  bought
+  designation ""
+  use base = part("base.part")
+  param d = 3.5 mm in 3..6 mm "Diâmetro (medido)"
+  param plug_len = 20 mm in 18..40 mm "Plugue: comprimento (medido)"
+  param port_x = 0 mm "Porta à direita do centro (medido)"
+  let mid = base.skin_t + base.play + base.lcd_t / 2
+  let y0 = base.chin_y + (base.s0 - plug_len) * cos(base.lean) + mid * sin(base.lean)
+  let z0 = base.knee_z + (base.s0 - plug_len) * sin(base.lean) - mid * cos(base.lean)
+  let low = base.floor_t + d / 2 + 1 mm
+  route = tube(along: [[port_x, y0, z0], [port_x, y0 - (z0 - low) / tan(base.lean), low], [port_x - 4 mm, 32 mm, low], [-7 mm, base.back_y - 18 mm, low + 0.3 mm], [-7 mm, base.back_y + 15 mm, low], [-14 mm, base.back_y + 50 mm, d / 2]], d: d, bend: 6 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

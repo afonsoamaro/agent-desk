@@ -1,0 +1,10 @@
+partdown 3
+part "Recorte: canto da frente" {
+  material "PETG"
+  color "#e2d8c1"
+  made by print(walls: 3, infill: 20)
+  use base = part("base.part")
+  whole = import(base)
+  inner = cut(below: yz(21.9 mm))
+  far_side = cut(below: xz(27 mm))
+}

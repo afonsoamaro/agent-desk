@@ -1,0 +1,144 @@
+partdown 3
+part "Corpo" {
+  material "PETG"
+  color "#e2d8c1"
+  made by print(walls: 3, infill: 20)
+  or made by print(walls: 3, infill: 20), material "PLA"
+
+  param lean = 60 deg in 55..68 deg "Inclinação da tela (0 = deitada)"
+  param screen_z = 46 mm in 45..55 mm "Altura da borda de baixo da tela"
+  param back_y = 100 mm in 94..115 mm "Fundo atrás do pad"
+  param pad_w = 99 mm "Pad: largura (medido)"
+  param pad_d = 35 mm "Pad: frente a fundo (medido)"
+  param pad_h = 13 mm "Pad: espessura (medido)"
+  param lcd_w = 87 mm "Tela: largura (medido)"
+  param lcd_h = 56 mm "Tela: altura (medido)"
+  param lcd_t = 8 mm "Tela: espessura (medido)"
+  param play = 0.4 mm in 0.2..0.8 mm "Folga de encaixe por lado (estimado)"
+  param side_lip = 2 mm in 1..4 mm "Moldura sobre a borda lateral da tela"
+  param brow = 9 mm in 7..14 mm "Moldura acima da tela"
+  param pad_port_x = 25 mm in -40..40 mm "Pad: porta USB à direita do centro (medido)"
+  param plug_w = 12 mm in 8..14 mm "Plugue: largura (medido)"
+  param plug_t = 7 mm in 5..9 mm "Plugue: espessura (medido)"
+  param floor_t = 4 mm in 3..6 mm "Fundo"
+  param arm = 5.1 mm in 5..8 mm "Laterais em volta do pad"
+  param side_t = 4.5 mm in 4..6 mm "Paredes laterais"
+  param soft = 4 mm in 2..4 mm "Raio das quinas"
+
+  let half_w = pad_w / 2 + play + arm
+  let room_w = half_w - side_t
+  let chin_y = 2 * play
+  let knee_z = floor_t + pad_h
+  // s runs up the screen, d goes back from the front face
+  let at_sd = formula(s, d, is: [chin_y + s * cos(lean) + d * sin(lean), knee_z + s * sin(lean) - d * cos(lean)])
+  let s0 = (screen_z - knee_z) / sin(lean)
+  let top_s = s0 + lcd_h + brow
+  let skin_t = 4 mm
+  let slot_t = lcd_t + 2 * play
+  let slab = skin_t + slot_t + 4 mm
+  let top_y = at_sd(top_s, 0 mm)[0]
+  let top_z = at_sd(top_s, 0 mm)[1]
+  let roof_y = top_y + skin_t / sin(lean)
+  let front_y = -(pad_d + play + 6.6 mm)
+  let sill = 10 mm
+
+  // Side silhouette: deck around the pad, chin, leaning screen face, flat roof, sloping back
+  sketch silhouette on yz {
+    outline = polygon([[front_y, -10 mm], [back_y, -10 mm], [back_y, 34 mm], [back_y - 14 mm, top_z], [top_y, top_z], [chin_y, knee_z], [front_y, knee_z]], corner: [0, 0, 14 mm, 10 mm, 6 mm, 6 mm, 4 mm])
+  }
+  body = extrude(silhouette, 2 * half_w, both: true)
+  // Rounded side edges, all around the silhouette
+  soft_sides = fillet(edges(body.sides, body.start + body.end), soft)
+  // Flat underside, so nothing curves up from the print bed
+  flat_bottom = cut(below: xy)
+
+  // Screen opening, open at the top until the rear cover closes it
+  sketch view_side on yz {
+    view_area = polygon([at_sd(s0 + 1 mm, -5 mm), at_sd(top_s + 40 mm, -5 mm), at_sd(top_s + 40 mm, skin_t + 0.1 mm), at_sd(s0 + 1 mm, skin_t + 0.1 mm)])
+  }
+  view = cut(view_side, depth: lcd_w - 2 * side_lip, both: true)
+  // Bevel that leads the eye into the screen
+  // why: leaves 2 mm at the edge of the opening, the thinnest wall allowed here
+  let bevel = 1.9 mm
+  view_bevel = chamfer(edges(view, body.near([half_w - 7 mm, at_sd(s0, 0 mm)[0], at_sd(s0, 0 mm)[1]])), bevel)
+
+  // Bay where the pad slides in from the front, like a drawer
+  sketch bay_plan on xy(floor_t + 40 mm) {
+    bay = rect(pad_w + 2 * play, 60 mm, center: [0, play - 30 mm])
+  }
+  bay = cut(bay_plan, depth: 40 mm)
+
+  // Grooves that hold the front trim
+  // why: wide enough for the trim's leaf springs to bend inside, or the trim jams
+  sketch trim_groove_plan on xy(knee_z + 1 mm) {
+    grooves = rect(pad_w + 2 * play + 4 mm, 3.75 mm, center: [0, front_y + 4.425 mm])
+  }
+  trim_grooves = cut(trim_groove_plan, depth: pad_h + 1 mm)
+
+  // Notches where the ends of the front trim click in
+  sketch trim_notch_side on yz { trim_notch = polygon([[front_y + 6.15 mm, floor_t + 4.4 mm], [front_y + 7.55 mm, floor_t + 3 mm], [front_y + 7.55 mm, floor_t + 2.85 mm], [front_y + 6.15 mm, floor_t + 1.45 mm]]) }
+  trim_notches = cut(trim_notch_side, depth: pad_w + 2 * play + 4 mm, both: true)
+
+  // Open room behind the screen, for plugs and slack
+  sketch room_side on yz {
+    room = polygon([[at_sd(0 mm, slab)[0] - (at_sd(0 mm, slab)[1] - floor_t) / tan(lean), floor_t], [back_y - 3 mm, floor_t], [back_y - 3 mm, sill], [back_y + 60 mm, sill], [back_y + 60 mm, 160 mm], at_sd(top_s + 60 mm, slab)])
+  }
+  room = cut(room_side, depth: 2 * room_w, both: true)
+
+  // Seat for the roof of the rear cover
+  sketch roof_side on yz { roof_area = polygon([[roof_y - 0.25 mm, top_z - 3.2 mm], [back_y + 60 mm, top_z - 3.2 mm], [back_y + 60 mm, top_z + 30 mm], [roof_y - 0.25 mm, top_z + 30 mm]]) }
+  roof_seat = cut(roof_side, depth: 2 * room_w, both: true)
+
+  // Middle opening: the screen's plug comes down here
+  // why: the side columns stay solid down to the floor, so the screen rests on them and nothing prints in the air
+  let column_x = lcd_w / 2 - 9.5 mm
+  sketch well_side on yz {
+    well = polygon([[chin_y + 3 mm, floor_t], at_sd((3 mm - skin_t * sin(lean)) / cos(lean), skin_t), at_sd(top_s + 40 mm, skin_t), at_sd(top_s + 40 mm, slab + 1 mm), at_sd(-(at_sd(0 mm, slab + 1 mm)[1] - floor_t) / sin(lean), slab + 1 mm)])
+  }
+  well = cut(well_side, depth: 2 * column_x, both: true)
+
+  // The screen slides down this slot from above
+  sketch slot_side on yz {
+    slot_area = polygon([at_sd(s0, skin_t), at_sd(top_s + 40 mm, skin_t), at_sd(top_s + 40 mm, skin_t + slot_t), at_sd(s0, skin_t + slot_t)])
+  }
+  screen_slot = cut(slot_side, depth: lcd_w + 2 * play, both: true)
+
+  // The pad's plug slides straight through this window, hidden behind the pad
+  let gate_h = pad_h / 2 + plug_t / 2 + 1 mm
+  sketch gate_plan on xz(1 mm) {
+    gate = rect(plug_w + 2 mm, gate_h, center: [pad_port_x, floor_t + gate_h / 2])
+  }
+  gate = cut(gate_plan, depth: 10 mm)
+
+  // Upright grooves that guide the rear cover, and let its catches travel free until the last few millimeters
+  sketch rail_plan on xy(top_z + 5 mm) { rails = rect(2 * room_w + 3.4 mm, 8.5 mm, center: [0, 74 mm]) }
+  rails = cut(rail_plan, depth: 63 mm)
+
+  // Notches where the catches of the rear cover click in
+  let catch_z = top_z - 65 mm
+  sketch cover_notch_plan on xz(-69.75 mm) {
+    notch = polygon([[room_w - 0.5 mm, catch_z + 1.6 mm], [room_w + 1.2 mm, catch_z - 0.1 mm], [room_w + 1.2 mm, catch_z - 1 mm], [room_w - 0.5 mm, catch_z - 3.9 mm]])
+    both_notches = notch + mirror(notch, across: y)
+  }
+  cover_notches = cut(cover_notch_plan, depth: 8.5 mm)
+
+  // Mouth where both cables leave
+  sketch mouth_plan on xy(sill + 1 mm) { mouth = rect(30 mm, 20 mm, center: [0, back_y]) }
+  mouth = cut(mouth_plan, depth: sill + 1 mm - floor_t)
+
+  // Decorative grille on the chin
+  sketch grille_plan on place(origin: [0, at_sd(0 mm, 0 mm)[0], at_sd(0 mm, 0 mm)[1]], z: [0, -sin(lean), cos(lean)], x: [1, 0, 0]) {
+    lines = repeat(slot(from: [-39 mm, 0], to: [-15 mm, 0], width: 1.4 mm), at: [[0, 18 mm], [0, 21.5 mm], [0, 25 mm], [0, 28.5 mm]])
+  }
+  grille = cut(grille_plan, depth: 1 mm)
+
+  // Recesses for stick-on rubber feet
+  feet = hole(flat_bottom, at: [[-44 mm, 30 mm], [44 mm, 30 mm], [-44 mm, 10 mm - back_y], [44 mm, 10 mm - back_y]], d: 10.6 mm, depth: 1 mm)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1], x: [1, 0, 0])
+  frame pad_seat = place(origin: [0, 0, floor_t], z: [0, 0, 1], x: [1, 0, 0])
+  frame screen_seat = place(origin: [0, at_sd(s0, skin_t + play)[0], at_sd(s0, skin_t + play)[1]], z: [0, cos(lean), sin(lean)], x: [1, 0, 0])
+  frame cover_seat = place(origin: [0, 70 mm, top_z], z: [0, 0, 1], x: [1, 0, 0])
+  frame trim_seat = place(origin: [0, front_y, floor_t], z: [0, 0, 1], x: [1, 0, 0])
+  frame foot_seats = axis(feet, at: feet.floor)
+}
